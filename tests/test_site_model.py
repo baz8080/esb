@@ -1509,6 +1509,11 @@ class TestCaseCopy(unittest.TestCase):
         self.assertEqual(render._span_hm(0.4, about=True), "about 30 min")
         self.assertEqual(render._span_hm(72), "3 days")
 
+    def test_span_hm_switches_to_days_on_the_rounded_value(self):
+        self.assertEqual(render._span_hm(47.999), render._span_hm(48))
+        self.assertEqual(render._span_hm(47.8, about=True), "about 2 days")
+        self.assertEqual(render._span_hm(47 + 59 / 60), "47 h 59 min")
+
     def test_customer_figures_round_to_their_real_precision(self):
         self.assertEqual(render._approx(32069), 32000)
         self.assertEqual(render._approx(9432), 9400)

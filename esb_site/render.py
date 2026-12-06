@@ -103,8 +103,9 @@ def _span_hm(hours, about=False):
     prefix = "about " if about else ""
     if minutes < 60:
         return f"{prefix}{minutes} min"
-    if hours >= 48:
-        return prefix + _hours(hours)
+    # on the rounded minutes, or 47.999 h reads "48 h" where 48 h reads "2 days"
+    if minutes >= 48 * 60:
+        return prefix + _hours(minutes / 60.0)
     h, m = divmod(minutes, 60)
     return prefix + f"{h} h" + (f" {m} min" if m else "")
 
