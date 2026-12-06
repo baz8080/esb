@@ -255,7 +255,7 @@ function spanHM(h, about) {
     prefix = "about ";
   }
   if (m < 60) return prefix + m + " min";
-  if (h >= 48) return prefix + fmtHours(h);
+  if (m >= 48 * 60) return prefix + fmtHours(m / 60);
   var whole = Math.floor(m / 60), rest = m % 60;
   return prefix + whole + " h" + (rest ? " " + rest + " min" : "");
 }
