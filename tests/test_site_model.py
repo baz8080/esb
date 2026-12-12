@@ -1684,9 +1684,9 @@ class TestDublinDisplay(SiteModelCase):
         )
         for surface in (
             '(none ? "no data yet" :',  # national headline
-            'esc(none ? "–" : t[0])',  # national tiles
-            '(none ? "–" : m ? m[4] : 0)',  # county rows
-            'esc(noDataYet(curMonth) ? "–" : t[0])',  # county tiles
+            'esc(none ? "–" : tile[0])',  # national tiles
+            '(none ? "–" : monthStats ? monthStats[4] : 0)',  # county rows
+            'esc(noDataYet(curMonth) ? "–" : tile[0])',  # county tiles
             '"No data yet for " + monthLabelLong(curMonth)',  # county list
             'if (noDataYet(ym)) return "There is no data yet for "',  # gate sentence
         ):
@@ -1715,8 +1715,8 @@ class TestDublinDisplay(SiteModelCase):
             return page.split(f"function {name}(", 1)[1].split("\nfunction ", 1)[0]
 
         self.assertIn("ts = local(ts); ref = local(ref);", body("whenAt"))
-        self.assertIn("local(k[4])", body("caseHtml"))
-        self.assertIn("when(local(r[1]))", body("updateLine"))
+        self.assertIn("local(record[4])", body("caseHtml"))
+        self.assertIn("when(local(update[1]))", body("updateLine"))
         self.assertIn('timeZone: "Europe/Dublin"', page)
         self.assertIn("D.observed_month === curMonth", page)
 
@@ -1784,14 +1784,14 @@ class TestTheAppScript(unittest.TestCase):
 
     def test_no_name_is_spliced_into_an_inline_handler(self):
         self.assertNotIn("onclick=\"go(\\''", self.page)
-        self.assertIn("data-county=\"' + esc(r.name)", self.page)
+        self.assertIn("data-county=\"' + esc(row.name)", self.page)
         # and something still listens, or no row opens its county
         self.assertIn('getElementById("list").addEventListener("click"', self.page)
         self.assertIn('go(row.getAttribute("data-county"))', self.page)
 
     def test_a_malformed_link_cannot_throw_out_of_route(self):
         route = self.page.split("function route(", 1)[1].split("\nfunction ", 1)[0]
-        self.assertIn("try { curCounty = m ? decodeURIComponent(m[1])", route)
+        self.assertIn("try { curCounty = match ? decodeURIComponent(match[1])", route)
 
     def test_storm_days_are_hatched_and_the_prose_states_the_cut(self):
         self.assertIn('(storm ? " storm" : "")', self.page)

@@ -164,7 +164,7 @@ var GRADES = {
 var MIN_FAULTS = 5;
 var EST_GRACE_MIN = 5;
 
-function fmtCml(v) { return v >= 100 ? Math.round(v) : v.toFixed(1); }
+function fmtCml(cml) { return cml >= 100 ? Math.round(cml) : cml.toFixed(1); }
 
 // A record timestamp on the Dublin wall clock. Mirrored in render.py (_local).
 // Guarded because an engine without zone data throws here, and UTC times are
@@ -175,12 +175,12 @@ try {
     timeZone: "Europe/Dublin", hourCycle: "h23",
     year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit"
   });
-} catch (e) {}
+} catch (error) {}
 function local(ts) {
   if (!DUBLIN) return ts;
-  var p = {};
-  DUBLIN.formatToParts(new Date(ts + "Z")).forEach(function (x) { p[x.type] = x.value; });
-  return p.year + "-" + p.month + "-" + p.day + "T" + p.hour + ":" + p.minute;
+  var parts = {};
+  DUBLIN.formatToParts(new Date(ts + "Z")).forEach(function (x) { parts[x.type] = x.value; });
+  return parts.year + "-" + parts.month + "-" + parts.day + "T" + parts.hour + ":" + parts.minute;
 }
 
 // a timestamp against the outage's start day: the clock time alone when it
@@ -204,31 +204,31 @@ function vsEstimate(end, est) {
 /* How the outage ended and how long it ran, as one phrase per shape. Only a
    "restored" end is something ESB confirmed; the rest name the missing record
    rather than hedging. Mirrored in render.py. */
-function endBits(k, hours) {
-  if (k[11]) return ongoingBits(k);
-  if (k[6] === "restored") {
-    var bits = ["restored " + whenAt(k[5], k[4]) + " (" + spanHM(hours) + ")"];
-    if (k[10]) bits.push(vsEstimate(k[5], k[10]));
+function endBits(record, hours) {
+  if (record[11]) return ongoingBits(record);
+  if (record[6] === "restored") {
+    var bits = ["restored " + whenAt(record[5], record[4]) + " (" + spanHM(hours) + ")"];
+    if (record[10]) bits.push(vsEstimate(record[5], record[10]));
     return bits.filter(Boolean);
   }
-  if (k[6] === "estimated") {
+  if (record[6] === "estimated") {
     // A planned record's estimate is simply its schedule and needs no caveat;
     // a fault's is a guess nobody stood over, and the caveat says which guess.
-    if (k[2]) return ["scheduled until " + whenAt(k[5], k[4]) + " (" + spanHM(hours) + ")"];
-    return ["expected back by " + whenAt(k[5], k[4]) + " (" + spanHM(hours, true) + ")",
+    if (record[2]) return ["scheduled until " + whenAt(record[5], record[4]) + " (" + spanHM(hours) + ")"];
+    return ["expected back by " + whenAt(record[5], record[4]) + " (" + spanHM(hours, true) + ")",
             "no restore time published"];
   }
   // Delisted: state the span that was measured - time off, or time on ESB's
   // list - rather than the sighting's clock time, which told a reader nothing.
-  if (k[2]) return ["listed for " + spanHM(hours, true), "no end time published"];
+  if (record[2]) return ["listed for " + spanHM(hours, true), "no end time published"];
   return ["off for " + spanHM(hours, true), "no restore time published"];
 }
 
 /* Still listed at the last poll. No span, because the end is the horizon;
    the row says whether ESB named a time and whether it has passed. Planned
    works keep their schedule wording. Mirrored in render.py (_ongoing_bits). */
-function ongoingBits(k) {
-  var planned = k[2], start = k[4], est = k[10];
+function ongoingBits(record) {
+  var planned = record[2], start = record[4], est = record[10];
   if (planned) {
     if (!est) return ["still listed when last checked", "no end time published"];
     var hours = (new Date(est + "Z") - new Date(start + "Z")) / 3600000;
@@ -247,30 +247,30 @@ function ongoingBits(k) {
 // `about` rounds to the nearest half hour and owns its hedging words - a
 // short unconfirmed span is a lower bound, so it reads "under 30 min" rather
 // than being rounded up. Mirrored in render.py (_span_hm).
-function spanHM(h, about) {
-  var m = Math.round(h * 60), prefix = "";
+function spanHM(hours, about) {
+  var minutes = Math.round(hours * 60), prefix = "";
   if (about) {
-    m = Math.round(m / 30) * 30;
-    if (!m) return "under 30 min";
+    minutes = Math.round(minutes / 30) * 30;
+    if (!minutes) return "under 30 min";
     prefix = "about ";
   }
-  if (m < 60) return prefix + m + " min";
-  if (m >= 48 * 60) return prefix + fmtHours(m / 60);
-  var whole = Math.floor(m / 60), rest = m % 60;
+  if (minutes < 60) return prefix + minutes + " min";
+  if (minutes >= 48 * 60) return prefix + fmtHours(minutes / 60);
+  var whole = Math.floor(minutes / 60), rest = minutes % 60;
   return prefix + whole + " h" + (rest ? " " + rest + " min" : "");
 }
 
 /* --- day bars ------------------------------------------------------------ */
 // one cell for the shared dayCells: [class, caption, may carry the part-day note]
 function describeCell(ch, date) {
-  var b = +ch, day = fmtDay(date), cap;
-  if (b === 9) cap = day + ": still to come";
-  else if (b === 8) cap = day + ": no data collected for this day";
-  else if (b === 5) cap = day + ": planned works only";
-  else if (b === 0) cap = day + ": no significant fault";
-  else cap = day + ": " + BUCKET[b] + " fault disruption";
-  var storm = b < 8 && STORMS.indexOf(date) >= 0;
-  return ["b" + b + (storm ? " storm" : ""), cap + (storm ? " - storm day" : ""), b < 8];
+  var bucket = +ch, day = fmtDay(date), cap;
+  if (bucket === 9) cap = day + ": still to come";
+  else if (bucket === 8) cap = day + ": no data collected for this day";
+  else if (bucket === 5) cap = day + ": planned works only";
+  else if (bucket === 0) cap = day + ": no significant fault";
+  else cap = day + ": " + BUCKET[bucket] + " fault disruption";
+  var storm = bucket < 8 && STORMS.indexOf(date) >= 0;
+  return ["b" + bucket + (storm ? " storm" : ""), cap + (storm ? " - storm day" : ""), bucket < 8];
 }
 function bar(cells, ym) { return dayCells(cells, ym, describeCell, PARTIAL); }
 
@@ -300,13 +300,13 @@ function ungradedReason(ym, faults) {
 function ungradedNote(rows, ym) {
   if (dayGateReason(ym)) return "";
   var few = 0, none = 0;
-  rows.forEach(function (r) {
-    if (r.m && r.m[1]) return;
-    if (!r.m || r.m[4] < MIN_FAULTS) few++; else none++;
+  rows.forEach(function (row) {
+    if (row.m && row.m[1]) return;
+    if (!row.m || row.m[4] < MIN_FAULTS) few++; else none++;
   });
-  var n = few + none;
-  if (!n) return "";
-  var lead = (n === 1 ? "One county is" : n + " counties are") +
+  var ungraded = few + none;
+  if (!ungraded) return "";
+  var lead = (ungraded === 1 ? "One county is" : ungraded + " counties are") +
     " not graded in " + monthLabelLong(ym) + ": ";
   if (!none) return lead + "too few faults to grade fairly.";
   if (!few) return lead + "no fault that started in it has been restored yet.";
@@ -314,10 +314,10 @@ function ungradedNote(rows, ym) {
     " where no fault that started in it has been restored yet.";
 }
 
-function gradeChip(g, faults) {
-  return '<span class="gradechip g-' + (g || "none") + '" title="' +
-    esc(g ? "Grade " + g + ": " + GRADES[g] : ungradedReason(curMonth, faults)) + '">' +
-    (g || "–") + "</span>";
+function gradeChip(grade, faults) {
+  return '<span class="gradechip g-' + (grade || "none") + '" title="' +
+    esc(grade ? "Grade " + grade + ": " + GRADES[grade] : ungradedReason(curMonth, faults)) + '">' +
+    (grade || "–") + "</span>";
 }
 
 // What each day-cell colour means; the swatches take their colours from the
@@ -327,8 +327,8 @@ function legendHtml() {
   var keys = [["b0", "no significant fault"], ["b1", "minor"], ["b2", "moderate"],
               ["b3", "major"], ["b4", "severe"], ["b5", "planned works"], ["b8", "no data"]];
   if (STORMS.some(function (d) { return d.slice(0, 7) === curMonth; })) keys.push(["storm", "storm day"]);
-  return keys.map(function (l) {
-    return '<span><i class="' + l[0] + '"></i>' + l[1] + "</span>";
+  return keys.map(function (key) {
+    return '<span><i class="' + key[0] + '"></i>' + key[1] + "</span>";
   }).join("");
 }
 
@@ -342,23 +342,23 @@ function renderOverview() {
   rows.sort(function (a, b) { return a.name.localeCompare(b.name); });
 
   var none = noDataYet(curMonth);
-  document.getElementById("list").innerHTML = rows.map(function (r) {
-    var m = r.m, g = m ? m[1] : null;
-    return '<div class="place"><div class="row" data-county="' + esc(r.name) + '">' +
-      '<div class="cname">' + gradeChip(g, m ? m[4] : 0) +
-        '<a href="c/' + slug(r.name) + '.html" onclick="event.preventDefault()">' + esc(r.name) + "</a></div>" +
-      '<div class="bar">' + bar(m ? m[0] : "", curMonth) + "</div>" +
+  document.getElementById("list").innerHTML = rows.map(function (row) {
+    var monthStats = row.m, grade = monthStats ? monthStats[1] : null;
+    return '<div class="place"><div class="row" data-county="' + esc(row.name) + '">' +
+      '<div class="cname">' + gradeChip(grade, monthStats ? monthStats[4] : 0) +
+        '<a href="c/' + slug(row.name) + '.html" onclick="event.preventDefault()">' + esc(row.name) + "</a></div>" +
+      '<div class="bar">' + bar(monthStats ? monthStats[0] : "", curMonth) + "</div>" +
       '<div class="stats"><div class="counts">' +
-        "<b>" + (none ? "–" : m ? m[4] : 0) + "</b><span>faults</span>" +
-        "<b>" + (none ? "–" : m ? m[5] : 0) + "</b><span>planned</span></div>" +
-        '<div class="cml"><b>' + (m && m[2] != null ? m[2] + "%" : "–") +
+        "<b>" + (none ? "–" : monthStats ? monthStats[4] : 0) + "</b><span>faults</span>" +
+        "<b>" + (none ? "–" : monthStats ? monthStats[5] : 0) + "</b><span>planned</span></div>" +
+        '<div class="cml"><b>' + (monthStats && monthStats[2] != null ? monthStats[2] + "%" : "–") +
           "</b><br>restored in 4h</div>" +
       '</div><span class="chev">›</span>' +
       '<div class="daycap"></div></div></div>';
   }).join("");
 
-  var n = D.national[curMonth] || [0, 0, 0, 0, 0, null, null, 0];
-  var within = n[5];
+  var national = D.national[curMonth] || [0, 0, 0, 0, 0, null, null, 0];
+  var within = national[5];
   // "so far" only while the viewed month is still collecting: the newest
   // listed month, and one the data has reached
   var partial = curMonth === D.months[D.months.length - 1] && !noDataYet(curMonth) &&
@@ -366,7 +366,7 @@ function renderOverview() {
   var ungraded = ungradedNote(rows, curMonth);
   document.getElementById("natline").innerHTML =
     "<strong>" + monthLabelLong(curMonth) + (partial ? " so far" : "") + ":</strong> " +
-    (none ? "no data yet" : plural(n[1], "fault") + " and " + plural(n[2], "planned outage"));
+    (none ? "no data yet" : plural(national[1], "fault") + " and " + plural(national[2], "planned outage"));
 
   document.getElementById("basis").innerHTML =
     "Counties are graded on ESB Networks' own published aim: <b>supply restored within " +
@@ -383,17 +383,17 @@ function renderOverview() {
     "The national picture in " + monthLabelLong(curMonth);
   document.getElementById("tiles").innerHTML = [
     [within == null ? "–" : within + "%", "restored within 4 hours"],
-    [n[6] == null ? "–" : n[6] + "%", "restored by ESB's first estimate"],
-    [num(n[3]), "customers hit by faults"],
+    [national[6] == null ? "–" : national[6] + "%", "restored by ESB's first estimate"],
+    [num(national[3]), "customers hit by faults"],
     // Customers times the hours they were off. Always hours: rolled into
     // years it printed "years" beside three figures that are all one month's.
-    [num(Math.round(n[4])), "customer-hours off supply"],
+    [num(Math.round(national[4])), "customer-hours off supply"],
     // The month's own minutes per customer, not the annualised rate: every
     // other number under this heading is a month. "CML" is expanded only in
     // the footer, and it already means faults alone.
-    [fmtCml(n[0]), "customer minutes lost"]
-  ].map(function (t) {
-    return '<div class="tile"><div class="v">' + esc(none ? "–" : t[0]) + '</div><div class="k">' + esc(t[1]) + "</div></div>";
+    [fmtCml(national[0]), "customer minutes lost"]
+  ].map(function (tile) {
+    return '<div class="tile"><div class="v">' + esc(none ? "–" : tile[0]) + '</div><div class="k">' + esc(tile[1]) + "</div></div>";
   }).join("");
 
   document.getElementById("legend").innerHTML = legendHtml();
@@ -403,67 +403,67 @@ function renderOverview() {
 function noDataYet(ym) { return D.nodata.indexOf(ym) >= 0; }
 
 function renderCounty() {
-  var el = document.getElementById("countyview"), c = curCounty;
-  var m = (D.stats[c] || {})[curMonth];
-  var cases = ((HIST[c] || {})[curMonth]) || [];
-  var loading = HSTATE[c] === "loading", failed = HSTATE[c] === "error";
+  var el = document.getElementById("countyview"), county = curCounty;
+  var monthStats = (D.stats[county] || {})[curMonth];
+  var cases = ((HIST[county] || {})[curMonth]) || [];
+  var loading = HSTATE[county] === "loading", failed = HSTATE[county] === "error";
 
   var head =
     '<a class="back" href="#" onclick="event.preventDefault();go(null)">← All counties</a>' +
-    '<div class="chead">' + gradeChip(m ? m[1] : null, m ? m[4] : 0) + "<h2>" + esc(c) + "</h2>" +
-      '<span class="pop">About ' + num(D.customers[c]) +
+    '<div class="chead">' + gradeChip(monthStats ? monthStats[1] : null, monthStats ? monthStats[4] : 0) + "<h2>" + esc(county) + "</h2>" +
+      '<span class="pop">About ' + num(D.customers[county]) +
       " homes and businesses · estimated from Census 2022</span></div>" +
     // Named for what is on the other side rather than for being a permalink:
     // this view is one month at a time and that page is all of them, so a
     // reader has a reason to follow it. The county is in the link text because
     // a screen reader lists links stripped of their context.
-    '<div class="sub"><a href="c/' + slug(c) + '.html">Every month for County ' +
-      esc(c) + " on one page</a></div>" +
+    '<div class="sub"><a href="c/' + slug(county) + '.html">Every month for County ' +
+      esc(county) + " on one page</a></div>" +
     // One county in view, so it says which of the three gates shut, not only
     // the national one. A title is no help on the screen most of these open on.
-    (m && m[1] ? "" :
-      '<div class="ungraded">' + esc(ungradedReason(curMonth, m ? m[4] : 0)) + ".</div>") +
+    (monthStats && monthStats[1] ? "" :
+      '<div class="ungraded">' + esc(ungradedReason(curMonth, monthStats ? monthStats[4] : 0)) + ".</div>") +
     '<div class="controls"><div class="months">' + monthTabs(D.months, curMonth, "setMonth") + "</div></div>";
 
   var summary = '<div class="card">' +
     '<div class="legend">' + legendHtml() + "</div>" +
-    '<div class="bar tall">' + bar(m ? m[0] : "", curMonth) + "</div>" +
+    '<div class="bar tall">' + bar(monthStats ? monthStats[0] : "", curMonth) + "</div>" +
     '<div class="daycap"></div>' +
     '<div class="tiles" style="margin-bottom:0">' + [
-      [m && m[2] != null ? m[2] + "%" : "–", "restored within 4 hours"],
-      [m && m[8] != null ? m[8] + "%" : "–", "restored by ESB's first estimate"],
-      [m ? m[4] : 0, "faults"],
-      [m ? m[5] : 0, "planned outages"],
-      [m ? num(m[6]) : 0, "customers hit by faults"]
-    ].map(function (t) {
-      return '<div class="tile"><div class="v">' + esc(noDataYet(curMonth) ? "–" : t[0]) + '</div><div class="k">' + esc(t[1]) + "</div></div>";
+      [monthStats && monthStats[2] != null ? monthStats[2] + "%" : "–", "restored within 4 hours"],
+      [monthStats && monthStats[8] != null ? monthStats[8] + "%" : "–", "restored by ESB's first estimate"],
+      [monthStats ? monthStats[4] : 0, "faults"],
+      [monthStats ? monthStats[5] : 0, "planned outages"],
+      [monthStats ? num(monthStats[6]) : 0, "customers hit by faults"]
+    ].map(function (tile) {
+      return '<div class="tile"><div class="v">' + esc(noDataYet(curMonth) ? "–" : tile[0]) + '</div><div class="k">' + esc(tile[1]) + "</div></div>";
     }).join("") + "</div></div>";
 
   var body;
   if (loading) body = '<div class="card"><div class="empty">Loading outages…</div></div>';
   else if (failed) body = '<div class="card"><div class="empty">Could not load the outages for ' +
-    esc(c) + ". Try reloading the page.</div></div>";
+    esc(county) + ". Try reloading the page.</div></div>";
   else if (!cases.length) body = '<div class="card"><div class="empty">' + (noDataYet(curMonth)
     ? "No data yet for " + monthLabelLong(curMonth)
-    : "No outages recorded in " + esc(c) + " in " + monthLabel(curMonth)) + ".</div></div>";
+    : "No outages recorded in " + esc(county) + " in " + monthLabel(curMonth)) + ".</div></div>";
   else body = '<div class="card">' + cases.map(caseHtml).join("") + "</div>";
 
   el.innerHTML = head + summary + body;
 }
 
-function caseHtml(k) {
+function caseHtml(record) {
   // [id, location, planned, customers, start, end, endSrc, reason, chain, updates, est, ongoing]
-  var planned = k[2], ups = k[9], chain = k[8];
-  var dur = k[5] && k[4] ? (new Date(k[5] + "Z") - new Date(k[4] + "Z")) / 3600000 : null;
-  var bits = [plural(k[3], "customer") + " affected"];
-  var began = k[4] && local(k[4]);
+  var planned = record[2], ups = record[9], chain = record[8];
+  var dur = record[5] && record[4] ? (new Date(record[5] + "Z") - new Date(record[4] + "Z")) / 3600000 : null;
+  var bits = [plural(record[3], "customer") + " affected"];
+  var began = record[4] && local(record[4]);
   if (began) bits.push("began " + fmtDay(began) + ", " + began.slice(11, 16));
-  if (dur != null) bits = bits.concat(endBits(k, dur));
+  if (dur != null) bits = bits.concat(endBits(record, dur));
   // in the chip rather than trailing the timings: it is the row's most human
   // fact and it was in its least-read position
-  var tag = planned ? "Planned" + (k[7] ? " · " + k[7] : "") : "Fault";
+  var tag = planned ? "Planned" + (record[7] ? " · " + record[7] : "") : "Fault";
   return '<div class="case"><div class="top">' +
-    '<span class="where">' + esc(k[1]) + "</span>" +
+    '<span class="where">' + esc(record[1]) + "</span>" +
     '<span class="tag ' + (planned ? "tag-p" : "tag-f") + '">' + esc(tag) + "</span></div>" +
     '<div class="sum">' + bits.join(" · ") + "</div>" +
     (chain && chain.length
@@ -483,13 +483,13 @@ var ROW_LABEL = {
 // "estimate" is a schedule, and their listing is not an observed outage.
 var PLANNED_ROW_LABEL = { estimated: "Scheduled end", listed: "Last listed" };
 
-function updateLine(r, key, planned) {
+function updateLine(update, key, planned) {
   // [kind, when, customers]
   var bits = [];
-  var label = (planned && PLANNED_ROW_LABEL[r[0]]) || ROW_LABEL[r[0]];
+  var label = (planned && PLANNED_ROW_LABEL[update[0]]) || ROW_LABEL[update[0]];
   if (label) bits.push("<b>" + label + "</b>");
-  if (r[2] != null) bits.push(plural(r[2], "customer") + (r[0] === "update" ? " still off" : ""));
-  return '<li class="' + (key ? "key" : "") + '"><time>' + when(local(r[1])) + "</time>" + bits.join(" · ") + "</li>";
+  if (update[2] != null) bits.push(plural(update[2], "customer") + (update[0] === "update" ? " still off" : ""));
+  return '<li class="' + (key ? "key" : "") + '"><time>' + when(local(update[1])) + "</time>" + bits.join(" · ") + "</li>";
 }
 
 function updateList(ups, planned) {
@@ -501,8 +501,8 @@ function updateList(ups, planned) {
   // have three or fewer, so the disclosure is a genuine exception rather than a
   // default that hides the story.
   if (ups.length <= 3) {
-    return '<ul class="tl">' + ups.map(function (u, i) {
-      return updateLine(u, i === 0 || i === ups.length - 1, planned);
+    return '<ul class="tl">' + ups.map(function (update, i) {
+      return updateLine(update, i === 0 || i === ups.length - 1, planned);
     }).join("") + "</ul>";
   }
   var mid = ups.slice(1, -1);
@@ -513,9 +513,9 @@ function updateList(ups, planned) {
 }
 
 /* --- county shard loading ------------------------------------------------ */
-function loadCounty(c, done) {
-  loadShard(HSTATE, c, "h/" + slug(c) + ".js" + cacheBust(D),
-    function () { return !!HIST[c]; }, done);
+function loadCounty(county, done) {
+  loadShard(HSTATE, county, "h/" + slug(county) + ".js" + cacheBust(D),
+    function () { return !!HIST[county]; }, done);
 }
 
 /* --- routing ------------------------------------------------------------- */
@@ -523,12 +523,12 @@ function go(county) {
   location.hash = county ? "#county/" + encodeURIComponent(county) : "";
   if (!county) scrollTo(0, 0);
 }
-function setMonth(m) { curMonth = m; render(); }
+function setMonth(month) { curMonth = month; render(); }
 
 function route() {
-  var m = location.hash.match(/^#county\/(.+)$/);
+  var match = location.hash.match(/^#county\/(.+)$/);
   // a hand-edited or truncated link falls back to the overview, not a throw
-  try { curCounty = m ? decodeURIComponent(m[1]) : null; } catch (e) { curCounty = null; }
+  try { curCounty = match ? decodeURIComponent(match[1]) : null; } catch (error) { curCounty = null; }
   if (curCounty && !D.stats[curCounty]) curCounty = null;
   if (curCounty) loadCounty(curCounty, render);
   render();
@@ -578,16 +578,16 @@ function boot() {
     counties: D.counties,
     src: "search.js" + cacheBust(D),
     loaded: function () { return window.ESB_PLACES; },
-    href: function (c, t) {
-      return t ? "a/" + slug(c) + "/" + t + ".html" : "c/" + slug(c) + ".html";
+    href: function (county, town) {
+      return town ? "a/" + slug(county) + "/" + town + ".html" : "c/" + slug(county) + ".html";
     },
     // a name that can only reach its county says so: ESB's own location
     // strings name no Census area, and a hit that quietly does something else
     // is worse than one that says what it will do. A town named for its county
     // sits under the county's own row, so it says which of the two it is
-    note: function (name, c, t) {
-      if (t) return name === c ? "town" : c;
-      return name === c ? "" : c + " · county";
+    note: function (name, county, town) {
+      if (town) return name === county ? "town" : county;
+      return name === county ? "" : county + " · county";
     },
     pick: function (c, t) { if (t) return false; go(c); return true; }
   });
@@ -596,8 +596,8 @@ function boot() {
   addEventListener("hashchange", route);
   // The name travels in an attribute, not in an inline handler's JS string,
   // where HTML escaping is undone before the script sees it.
-  document.getElementById("list").addEventListener("click", function (e) {
-    var row = e.target.closest(".row[data-county]");
+  document.getElementById("list").addEventListener("click", function (event) {
+    var row = event.target.closest(".row[data-county]");
     if (row) go(row.getAttribute("data-county"));
   });
   route();
