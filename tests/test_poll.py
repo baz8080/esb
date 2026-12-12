@@ -159,7 +159,7 @@ class TestFailurePaths(PollTestCase):
         self.assertEqual(obs[0]["http_status"], 404)
 
     def synthetic_outages(self, count, failing=0):
-        """n distinct live outages, the first `failing` of which error out."""
+        """`count` distinct live outages, the first `failing` of which error out."""
         template = detail("fault")
         bodies = [
             dict(template, outageId=str(9000000 + i), location=f"Place {i}") for i in range(count)
@@ -383,7 +383,7 @@ class TestLocking(PollTestCase):
 
 
 def storm(count=30):
-    """n fault bodies with distinct ids, shaped like ESB's."""
+    """`count` fault bodies with distinct ids, shaped like ESB's."""
     base = detail("fault")
     bodies = []
     for i in range(count):

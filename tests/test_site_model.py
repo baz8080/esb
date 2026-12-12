@@ -21,8 +21,8 @@ from esb_site import model, render
 NOW = datetime(2026, 8, 20, 0, 0, 0, tzinfo=UTC)
 
 
-def iso(dt):
-    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+def iso(moment):
+    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def detail(outage_id, **over):
@@ -245,8 +245,8 @@ class TestUpdates(SiteModelCase):
         self.assertEqual([u.customers for u in outages[0].updates], [100, 80, 60])
 
     def test_the_merged_timeline_does_not_slide_the_window_either(self):
-        first_poll = datetime(2026, 8, 10, 10, tzinfo=UTC)
-        at = [first_poll + timedelta(minutes=10 * i) for i in range(4)]
+        start = datetime(2026, 8, 10, 10, tzinfo=UTC)
+        at = [start + timedelta(minutes=10 * i) for i in range(4)]
         members = [SimpleNamespace(updates=[SimpleNamespace(at=a)]) for a in at]
         segments = [(a, a + timedelta(minutes=10), 400 - 100 * i) for i, a in enumerate(at)]
         updates = model._envelope_updates(members, segments, at[-1], "listed", False)
