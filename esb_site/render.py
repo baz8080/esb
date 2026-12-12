@@ -120,8 +120,8 @@ def _span_hm(hours, about=False):
     # on the rounded minutes, or 47.999 h reads "48 h" where 48 h reads "2 days"
     if minutes >= 48 * 60:
         return prefix + _hours(minutes / 60.0)
-    whole_hours, mins = divmod(minutes, 60)
-    return prefix + f"{whole_hours} h" + (f" {mins} min" if mins else "")
+    whole_hours, spare_minutes = divmod(minutes, 60)
+    return prefix + f"{whole_hours} h" + (f" {spare_minutes} min" if spare_minutes else "")
 
 
 def _approx(value):
@@ -402,7 +402,7 @@ def _ongoing_bits(record, horizon):
         ]
     if not est:
         return ["still out when last checked", "no estimate published"]
-    # against the horizon, not k[5]: that is a sighting up to a poll cycle earlier
+    # against the horizon, not record[5]: that is a sighting up to a poll cycle earlier
     if est > horizon:
         return ["still out when last checked", f"expected back by {_when_at(est, start)}"]
     return ["still out when last checked", f"past ESB's estimate of {_when_at(est, start)}"]

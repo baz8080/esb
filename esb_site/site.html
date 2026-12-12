@@ -236,7 +236,7 @@ function ongoingBits(record) {
             "still listed when last checked"];
   }
   if (!est) return ["still out when last checked", "no estimate published"];
-  // against the horizon, not k[5]: that is a sighting up to a poll cycle earlier
+  // against the horizon, not record[5]: that is a sighting up to a poll cycle earlier
   if (est > D.observed_iso.slice(0, 16)) {
     return ["still out when last checked", "expected back by " + whenAt(est, start)];
   }

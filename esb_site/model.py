@@ -972,7 +972,7 @@ def observed_window(ym, until):
 
 
 def overlaps(outage, lo, hi):
-    """Whether outage `o` falls in the window [lo, hi). An end published past
+    """Whether `outage` falls in the window [lo, hi). An end published past
     the horizon passes a bare overlap test against the inverted window of a
     month the data has not reached, so an empty window takes nothing."""
     return hi > lo and outage.end > lo and outage.start < hi
