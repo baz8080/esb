@@ -594,7 +594,7 @@ def _daygate(months, until):
     """
     gates = ((ym, model.days_gate(ym, until)) for ym in months if model.month_watched(ym, until))
     return {
-        ym: "" if when >= model.month_bounds(ym)[1] else f"{model.local(when):%-d %B}"
+        ym: "" if when >= model.month_end(ym) else f"{model.local(when):%-d %B}"
         for ym, when in gates
         if when is not None
     }
@@ -611,7 +611,7 @@ def ungraded_reason(ym, faults, until):
     when = model.days_gate(ym, until)
     if when is not None:
         # past the month's end: it can never reach five days, so promise no date
-        if when >= model.month_bounds(ym)[1]:
+        if when >= model.month_end(ym):
             return f"Only part of {month_label(ym)} was watched, so it is not graded"
         return (
             f"{month_label(ym)} is too new to grade. Grades appear from {model.local(when):%-d %B}"

@@ -794,7 +794,7 @@ class Store:
         compacted = []
         for kind in ("runs", "observations"):
             for path in self.raw_dir.glob(f"{kind}-*.jsonl"):
-                month = path.stem.split("-", 1)[1]
+                month = path.stem.removeprefix(f"{kind}-")
                 if month >= current:
                     continue
                 target = Path(str(path) + ".gz")

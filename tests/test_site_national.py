@@ -287,9 +287,9 @@ class PayloadCase(unittest.TestCase):
     def test_day_cells_are_one_character_per_day(self):
         for county, months in self.data["stats"].items():
             for ym, row in months.items():
-                days = calendar.monthrange(int(ym[:4]), int(ym[5:7]))[1]
-                self.assertEqual(len(row[0]), days, f"{county} {ym}")
-                self.assertTrue(set(row[0]) <= set("01234589"), f"{county} {ym}: {row[0]}")
+                _, days = calendar.monthrange(int(ym[:4]), int(ym[5:7]))
+                self.assertEqual(len(row.cells), days, f"{county} {ym}")
+                self.assertTrue(set(row.cells) <= set("01234589"), f"{county} {ym}: {row.cells}")
 
 
 if __name__ == "__main__":

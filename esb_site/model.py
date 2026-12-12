@@ -193,6 +193,11 @@ def month_bounds(ym):
     return lo, hi
 
 
+def month_end(ym):
+    _, hi = month_bounds(ym)
+    return hi
+
+
 def month_list(start, end):
     """Every Dublin month from start's to end's, inclusive.
 
@@ -1051,7 +1056,8 @@ def _day_cells(ym, now, until, customers, per_day_fault, per_day_planned):
     year, month = int(ym[:4]), int(ym[5:7])
     cells = []
     # Never from the bounds: a Dublin March is 23 hours short and October 25 long.
-    for day_of_month in range(1, calendar.monthrange(year, month)[1] + 1):
+    _, days_in_month = calendar.monthrange(year, month)
+    for day_of_month in range(1, days_in_month + 1):
         day = date(year, month, day_of_month)
         day_lo, day_hi = midnight(day), midnight(day + timedelta(days=1))
         if day_lo >= now:
