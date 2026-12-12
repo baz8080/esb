@@ -17,6 +17,7 @@ import io
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import NamedTuple
 from urllib.parse import quote
 
 import statusui
@@ -72,6 +73,61 @@ CSV_COLUMNS = (
 # six hours, so with the timer's jitter and one poll interval the newest data can
 # legitimately be ~7h old; a single missed push shows 13h+.
 STALE_AFTER = timedelta(hours=10)
+
+
+# The payload's rows and the shards' records. Each is written as a JSON array,
+# so site.html reads these same fields by position and must keep their order.
+class MonthRow(NamedTuple):
+    cells: str
+    grade: str | None
+    within: float | None
+    minutes_lost: float
+    faults: int
+    planned: int
+    customers_hit: int
+    over_compensation: int
+    est_kept: float | None
+    estimates: int
+
+
+class NationalMonth(NamedTuple):
+    minutes_lost: float
+    faults: int
+    planned: int
+    customers_hit: int
+    customer_hours: float
+    within: float | None
+    est_kept: float | None
+    estimates: int
+
+
+class Case(NamedTuple):
+    id: str
+    location: str
+    planned: int
+    customers: int
+    start: str | None
+    end: str | None
+    end_src: str
+    reason: str | None
+    chain: list
+    updates: list  # [kind, when, customers]
+    est: str | None
+    ongoing: int
+
+
+class Spot(NamedTuple):
+    location: str
+    faults: int
+    peak: int
+
+
+class Area(NamedTuple):
+    code: str
+    name: str
+    pop: int
+    events: list
+
 
 slug = statusui.slug
 month_label = statusui.month_label
@@ -152,7 +208,7 @@ def build(outages, sa_index, now, until):
             month_stats = model.county_month(
                 rows, county, sa_index.customers[county], ym, now, until
             )
-            per_month[ym] = [
+            per_month[ym] = MonthRow(
                 month_stats["cells"],
                 month_stats["grade"],
                 None if month_stats["within"] is None else round(month_stats["within"], 1),
@@ -164,7 +220,7 @@ def build(outages, sa_index, now, until):
                 month_stats["over_compensation"],
                 None if month_stats["est_kept"] is None else round(month_stats["est_kept"], 1),
                 month_stats["estimates"],
-            ]
+            )
         stats[county] = per_month
 
     for ym in months:
@@ -185,7 +241,7 @@ def build(outages, sa_index, now, until):
             if outage.minutes / 60.0 <= model.CHARTER_TARGET_HOURS
         )
         est_kept, estimates = model.estimate_share(judged)
-        national[ym] = [
+        national[ym] = NationalMonth(
             round(model.national_minutes_lost(outages, until, ym, annualised=False), 1),
             model.event_count(faults),
             model.event_count(live) - model.event_count(faults),
@@ -194,7 +250,7 @@ def build(outages, sa_index, now, until):
             None if not seen else round(100.0 * within / seen, 1),
             None if est_kept is None else round(est_kept, 1),
             estimates,
-        ]
+        )
 
     # Names a reader might type, grouped by county so the county name is stored
     # once instead of beside every place in it. This is the only part of the
@@ -286,7 +342,7 @@ def build(outages, sa_index, now, until):
 
 def case_record(outage):
     """One outage, as compact as it can be while staying readable in the file."""
-    return [
+    return Case(
         outage.id,
         outage.location,
         1 if outage.planned else 0,
@@ -311,7 +367,7 @@ def case_record(outage):
         # Still listed at the last poll, so the end above is the horizon
         # rather than an ending.
         1 if outage.ongoing else 0,
-    ]
+    )
 
 
 def shard(outages, months, until):
@@ -357,22 +413,23 @@ def _end_bits(record, hours, horizon):
     Only a "restored" end is something ESB confirmed; the rest name the missing
     record rather than hedging. Mirrored in site.html (endBits).
     """
-    planned, src = record[2], record[6]
-    if record[11]:
+    planned, src = record.planned, record.end_src
+    if record.ongoing:
         return _ongoing_bits(record, horizon)
+    ended = _when_at(record.end, record.start)
     if src == "restored":
-        bits = [f"restored {_when_at(record[5], record[4])} ({_span_hm(hours)})"]
-        if record[10]:
-            bits.append(_vs_estimate(record[5], record[10]))
+        bits = [f"restored {ended} ({_span_hm(hours)})"]
+        if record.est:
+            bits.append(_vs_estimate(record.end, record.est))
         return [b for b in bits if b]
     if src == "estimated":
         # Planned works never report a restore, so their estimate is simply
         # the schedule and needs no caveat; a fault's is a guess nobody stood
         # over, and the caveat says which guess.
         if planned:
-            return [f"scheduled until {_when_at(record[5], record[4])} ({_span_hm(hours)})"]
+            return [f"scheduled until {ended} ({_span_hm(hours)})"]
         return [
-            f"expected back by {_when_at(record[5], record[4])} ({_span_hm(hours, about=True)})",
+            f"expected back by {ended} ({_span_hm(hours, about=True)})",
             "no restore time published",
         ]
     # Delisted: state the span that was measured - time off, or time on ESB's
@@ -389,7 +446,7 @@ def _ongoing_bits(record, horizon):
     time and whether that time has passed. Planned works keep their schedule
     wording. Mirrored in site.html (ongoingBits).
     """
-    planned, start, est = record[2], record[4], record[10]
+    planned, start, est = record.planned, record.start, record.est
     if planned:
         if not est:
             return ["still listed when last checked", "no end time published"]
@@ -402,38 +459,38 @@ def _ongoing_bits(record, horizon):
         ]
     if not est:
         return ["still out when last checked", "no estimate published"]
-    # against the horizon, not record[5]: that is a sighting up to a poll cycle earlier
+    # against the horizon, not record.end: that is a sighting up to a poll cycle earlier
     if est > horizon:
         return ["still out when last checked", f"expected back by {_when_at(est, start)}"]
     return ["still out when last checked", f"past ESB's estimate of {_when_at(est, start)}"]
 
 
 def _case_html(record, horizon):
-    planned = record[2]
-    chain = record[8]
-    bits = [f"{record[3]:,} customer" + ("" if record[3] == 1 else "s") + " affected"]
-    if record[4]:
-        began = _local(record[4])
+    planned = record.planned
+    customers = record.customers
+    bits = [f"{customers:,} customer" + ("" if customers == 1 else "s") + " affected"]
+    if record.start:
+        began = _local(record.start)
         bits.append(f"began {_fmt_day(began)}, {began[11:16]}")
-    if record[4] and record[5]:
+    if record.start and record.end:
         hours = (
-            datetime.fromisoformat(record[5]) - datetime.fromisoformat(record[4])
+            datetime.fromisoformat(record.end) - datetime.fromisoformat(record.start)
         ).total_seconds() / 3600.0
         bits.extend(_end_bits(record, hours, horizon))
     # in the chip rather than trailing the timings: it is the row's most human
     # fact and it was in its least-read position
     tag = "Planned" if planned else "Fault"
-    if planned and record[7]:
-        tag += f" · {record[7]}"
+    if planned and record.reason:
+        tag += f" · {record.reason}"
     return "".join(
         [
             # Anchored on the ESB outage id, so a single outage can be linked to.
-            f'<div class="case" id="o{html.escape(record[0])}"><div class="top">',
-            f'<span class="where">{html.escape(record[1])}</span>',
+            f'<div class="case" id="o{html.escape(record.id)}"><div class="top">',
+            f'<span class="where">{html.escape(record.location)}</span>',
             f'<span class="tag {"tag-p" if planned else "tag-f"}">{html.escape(tag)}</span></div>',
             f'<div class="sum">{" · ".join(bits)}</div>',
-            _chain_html(chain),
-            _updates_html(record[9], planned),
+            _chain_html(record.chain),
+            _updates_html(record.updates, planned),
             "</div>",
         ]
     )
@@ -443,8 +500,9 @@ def _chain_html(chain):
     """A repeat fault is a separate interruption, but the reader wants the run."""
     if not chain:
         return ""
+    position, length = chain
     return (
-        f'<div class="repeat">Repeat fault - outage {chain[0]} of {chain[1]} '
+        f'<div class="repeat">Repeat fault - outage {position} of {length} '
         f"at this location in quick succession</div>"
     )
 
@@ -581,12 +639,12 @@ def _county_cases(by_month, months):
     seen, cases = set(), []
     for ym in reversed(months):
         for record in by_month.get(ym, []):
-            if record[0] not in seen:
-                seen.add(record[0])
+            if record.id not in seen:
+                seen.add(record.id)
                 cases.append(record)
     # by start rather than by the month it was filed under, so the boundary
     # spanners sit where a reader looking for them expects
-    cases.sort(key=lambda record: record[4] or "", reverse=True)
+    cases.sort(key=lambda record: record.start or "", reverse=True)
     return cases
 
 
@@ -611,7 +669,9 @@ def _month_watched(ym, until):
 
 def _reason_for(month_stats, ym, until):
     """The ungraded sentence for a payload row, or None where it has a letter."""
-    return None if month_stats[1] else ungraded_reason(ym, month_stats[4], until)
+    if month_stats.grade:
+        return None
+    return ungraded_reason(ym, month_stats.faults, until)
 
 
 def _ungraded_note(county, data, months, until):
@@ -622,11 +682,15 @@ def _ungraded_note(county, data, months, until):
     is left out because the chip at the top of the page has already said it.
     """
     said = [
-        ungraded_reason(ym, data["stats"][county][ym][4], until)
+        ungraded_reason(ym, data["stats"][county][ym].faults, until)
         for ym in reversed(months[:-1])
-        if data["stats"][county][ym][1] is None
+        if data["stats"][county][ym].grade is None
     ]
     return f'<p class="note">{html.escape(". ".join(said))}.</p>' if said else ""
+
+
+def _percent(share):
+    return "–" if share is None else f"{share:g}%"
 
 
 def _county_months_html(county, data, months, until):
@@ -651,11 +715,12 @@ def _county_months_html(county, data, months, until):
             f'<tr><th scope="row">{month_label(ym)}'
             + (f'<span class="part">{watched}</span>' if watched else "")
             + "</th>"
-            f"<td>{_grade_chip(month_stats[1], reason=_reason_for(month_stats, ym, until))}</td>"
-            f"<td>{'–' if month_stats[2] is None else f'{month_stats[2]:g}%'}</td>"
-            f"<td>{'–' if month_stats[8] is None else f'{month_stats[8]:g}%'}</td>"
-            f"<td>{month_stats[4]:,}</td><td>{month_stats[7]:,}</td><td>{month_stats[5]:,}</td><td>{month_stats[6]:,}</td>"
-            f"<td>{month_stats[3]:,.1f}</td></tr>"
+            f"<td>{_grade_chip(month_stats.grade, reason=_reason_for(month_stats, ym, until))}</td>"
+            f"<td>{_percent(month_stats.within)}</td>"
+            f"<td>{_percent(month_stats.est_kept)}</td>"
+            f"<td>{month_stats.faults:,}</td><td>{month_stats.over_compensation:,}</td>"
+            f"<td>{month_stats.planned:,}</td><td>{month_stats.customers_hit:,}</td>"
+            f"<td>{month_stats.minutes_lost:,.1f}</td></tr>"
         )
     return (
         '<div class="card"><h2>Month by month</h2><div class="scroll">'
@@ -690,10 +755,10 @@ def county_page(county, data, by_month, months, until, all_counties, areas=(), s
     rolled over.
     """
     newest = data["stats"][county][months[-1]]
-    grade = newest[1]
+    grade = newest.grade
     reason = _reason_for(newest, months[-1], until)
     cases = _county_cases(by_month, months)
-    faults = sum(1 for record in cases if not record[2])
+    faults = sum(1 for record in cases if not record.planned)
     planned = len(cases) - faults
     title = f"Power outages in County {county}"
     # The counts and the listing now agree, but the order still matters: the
@@ -774,11 +839,11 @@ def fault_spots(outages):
         if not outage.planned and outage.esb_location and outage.esb_location != outage.county:
             faults_at[outage.esb_location].append(outage)
     spots = [
-        (location, len(faults), max(outage.customers for outage in faults))
+        Spot(location, len(faults), max(outage.customers for outage in faults))
         for location, faults in faults_at.items()
         if len(faults) >= SPOT_MIN_FAULTS
     ]
-    spots.sort(key=lambda s: (-s[1], -s[2], s[0]))
+    spots.sort(key=lambda spot: (-spot.faults, -spot.peak, spot.location))
     return spots[:SPOTS]
 
 
@@ -832,8 +897,7 @@ def county_csv(outages):
                 model.fmt_utc(outage.first_est),
                 int(outage.ongoing),
                 round(outage.customer_minutes_lost(outage.start, outage.end)),
-                outage.chain[0] if outage.chain else "",
-                outage.chain[1] if outage.chain else "",
+                *(outage.chain or ("", "")),
                 outage.lat,
                 outage.lon,
             ]
@@ -859,9 +923,9 @@ def area_index(outages, sa_index):
     for (county, code), events in by_area.items():
         # id breaking ties so a rebuild is reproducible
         events.sort(key=lambda outage: (outage.start, outage.id), reverse=True)
-        by_county[county].append((code, events[0].town, sa_index.town_pop[code], events))
+        by_county[county].append(Area(code, events[0].town, sa_index.town_pop[code], events))
     return [
-        (county, sorted(areas, key=lambda a: (a[1], a[0])))
+        (county, sorted(areas, key=lambda area: (area.name, area.code)))
         for county, areas in sorted(by_county.items())
     ]
 

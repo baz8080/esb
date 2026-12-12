@@ -55,20 +55,20 @@ class DescriptionCase(unittest.TestCase):
         cases = 190 if cases is None else cases
         shard = {
             "2026-08": [
-                [
-                    f"o{i}",
-                    "Somewhere",
-                    i % 2,
-                    10,
-                    "2026-08-01T09:00",
-                    "2026-08-01T11:00",
-                    "restored",
-                    "",
-                    [],
-                    [],
-                    None,
-                    0,
-                ]
+                render.Case(
+                    id=f"o{i}",
+                    location="Somewhere",
+                    planned=i % 2,
+                    customers=10,
+                    start="2026-08-01T09:00",
+                    end="2026-08-01T11:00",
+                    end_src="restored",
+                    reason="",
+                    chain=[],
+                    updates=[],
+                    est=None,
+                    ongoing=0,
+                )
                 for i in range(cases)
             ]
         }

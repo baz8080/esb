@@ -592,20 +592,20 @@ class TestTheHistoryListing(unittest.TestCase):
     def shard_of(self, count):
         return {
             "2026-08": [
-                [
-                    f"o{i}",
-                    "Somewhere",
-                    0,
-                    10,
-                    f"2026-08-{1 + i % 28:02d}T09:00",
-                    f"2026-08-{1 + i % 28:02d}T11:00",
-                    "restored",
-                    "",
-                    [],
-                    [],
-                    None,
-                    0,
-                ]
+                render.Case(
+                    id=f"o{i}",
+                    location="Somewhere",
+                    planned=0,
+                    customers=10,
+                    start=f"2026-08-{1 + i % 28:02d}T09:00",
+                    end=f"2026-08-{1 + i % 28:02d}T11:00",
+                    end_src="restored",
+                    reason="",
+                    chain=[],
+                    updates=[],
+                    est=None,
+                    ongoing=0,
+                )
                 for i in range(count)
             ]
         }

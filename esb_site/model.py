@@ -222,10 +222,12 @@ def merge(intervals):
     """Union overlapping [start, end) pairs. Lifted from the uisce generator."""
     merged = []
     for start, end in sorted(intervals):
-        if merged and start <= merged[-1][1]:
-            merged[-1][1] = max(merged[-1][1], end)
-        else:
-            merged.append([start, end])
+        if merged:
+            last_start, last_end = merged[-1]
+            if start <= last_end:
+                merged[-1] = [last_start, max(last_end, end)]
+                continue
+        merged.append([start, end])
     return merged
 
 
@@ -298,12 +300,14 @@ class SmallAreaIndex:
             )
             self.county_pop[county] += pop
             self.town_pop[code] += pop
-            totals = sums[code]
-            totals[0] += lat * pop
-            totals[1] += lon * pop
-            totals[2] += lat
-            totals[3] += lon
-            totals[4] += 1
+            wlat, wlon, plat, plon, area_count = sums[code]
+            sums[code] = [
+                wlat + lat * pop,
+                wlon + lon * pop,
+                plat + lat,
+                plon + lon,
+                area_count + 1,
+            ]
         # Pop-weighted: "near" means near an area's people. A zero-pop code
         # (none in the shipped CSV) falls back to the plain mean, not a crash.
         self.centroids = {}
@@ -408,8 +412,11 @@ def timeline(start, end, end_src, segments):
     Returns (kind, when, customers) rows, where kind is "began", "update", or
     one of the end sources.
     """
-    rows = [("began", start, segments[0][2] if segments else None)]
-    seen = rows[0][2]
+    if segments:
+        _, _, seen = segments[0]
+    else:
+        seen = None
+    rows = [("began", start, seen)]
     for seg_start, _, customers in segments[1:]:
         if start < seg_start < end and customers != seen:
             rows.append(("update", seg_start, customers))
@@ -549,7 +556,14 @@ def _merge_group(members):
     # sum: each record describes part of the same event, and adding them counts
     # the same customer once per record. The envelope decays as sections return,
     # which is the shape the underlying restoration actually has.
-    bounds = sorted({b for outage in members for seg in outage.segments for b in seg[:2]})
+    bounds = sorted(
+        {
+            bound
+            for outage in members
+            for seg_start, seg_end, _ in outage.segments
+            for bound in (seg_start, seg_end)
+        }
+    )
     segments = []
     for seg_start, seg_end in zip(bounds, bounds[1:], strict=False):
         customers = max(
@@ -563,10 +577,12 @@ def _merge_group(members):
         )
         if not customers:
             continue
-        if segments and segments[-1][2] == customers and segments[-1][1] == seg_start:
-            segments[-1] = (segments[-1][0], seg_end, customers)
-        else:
-            segments.append((seg_start, seg_end, customers))
+        if segments:
+            last_start, last_end, last_customers = segments[-1]
+            if last_customers == customers and last_end == seg_start:
+                segments[-1] = (last_start, seg_end, customers)
+                continue
+        segments.append((seg_start, seg_end, customers))
 
     segments = segments or lead.segments
     return lead._replace(
@@ -639,7 +655,7 @@ def _envelope_updates(members, segments, end, end_src, planned):
             restore=(fmt_utc(end) if not off and end_src == "restored" else None),
             location=None,
         )
-        if not updates or update[1:] != updates[-1][1:]:
+        if not updates or update._replace(at=None) != updates[-1]._replace(at=None):
             updates.append(update)
     return updates
 
@@ -784,7 +800,7 @@ def _build_updates(row, rows_changes):
     # change and change back within one observation).
     deduped = [updates[0]]
     for update in updates[1:]:
-        if update[1:] != deduped[-1][1:]:
+        if update._replace(at=None) != deduped[-1]._replace(at=None):
             deduped.append(update)
     return deduped
 
@@ -886,11 +902,11 @@ def load_outages(db_path, sa_index, now):
             segments = []
             if counts:
                 # Before the first observation we only have the first count.
-                segments.append((start, counts[0][0], counts[0][1]))
-                for i, (at, customers) in enumerate(counts):
-                    segments.append(
-                        (at, counts[i + 1][0] if i + 1 < len(counts) else end, customers)
-                    )
+                first_at, first_customers = counts[0]
+                segments.append((start, first_at, first_customers))
+                next_ats = [at for at, _ in counts[1:]] + [end]
+                for (at, customers), next_at in zip(counts, next_ats, strict=True):
+                    segments.append((at, next_at, customers))
             else:
                 segments.append((start, end, row["num_cust_affected"] or 0))
             # Clamped first, then tested. A segment can be non-empty in the
