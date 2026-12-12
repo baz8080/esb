@@ -1614,7 +1614,7 @@ class TestTheFiveDayGate(unittest.TestCase):
         """July holds two hours and is over. The caller has to check the date
         against the month, or it promises a grade that can never arrive."""
         when = model.days_gate("2026-07", datetime(2026, 9, 1, tzinfo=UTC))
-        self.assertGreater(when, model.month_bounds("2026-07")[1])
+        self.assertGreater(when, model.month_end("2026-07"))
 
 
 class TestDublinDisplay(SiteModelCase):
