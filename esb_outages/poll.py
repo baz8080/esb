@@ -16,6 +16,7 @@ import sys
 import time
 import traceback
 import uuid
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import alert
@@ -250,6 +251,65 @@ def _fetch_list(
         return None, alert.fail(alert.unreachable_banner(str(exc)), alert.EXIT_UNREACHABLE)
 
 
+@dataclass
+class _DetailTally:
+    fetched: int = 0
+    purged: int = 0
+    done: int = 0
+    errors: list[str] = field(default_factory=list)
+    auth_error: AuthError | None = None
+
+
+def _fetch_details(store, client, run_id, todo, delay_ms, stop, deadline, drift):
+    """Fetch each outage's detail in turn until done, stopped or out of time.
+
+    Schema drift in the bodies is appended to `drift`. A rejected key ends the
+    loop at once and comes back as `auth_error`, for the caller to record.
+    """
+    tally = _DetailTally()
+    for index, outage_id in enumerate(todo):
+        if index:
+            time.sleep(delay_ms / 1000.0)
+        # Checked after the sleep: a SIGTERM that lands during it resumes the
+        # sleep, and must not start one more fetch. The first fetch always
+        # runs, so a tiny budget still makes progress.
+        if stop or (index and time.monotonic() >= deadline):
+            break
+        tally.done += 1
+        observed_at = utc_now_iso()
+        try:
+            body = client.get_outage_detail(outage_id)
+        except NotFound:
+            # Normal: purged between the list call and this one. The stub row
+            # from apply_list keeps its ID and coordinates.
+            store.write_observation_raw(run_id, observed_at, outage_id, 404, None)
+            tally.purged += 1
+            continue
+        except AuthError as exc:
+            # The key died mid-run. Stop immediately rather than burning
+            # through hundreds of guaranteed-failing requests.
+            tally.auth_error = exc
+            return tally
+        except (TransientError, ApiError) as exc:
+            # Logged with status 0 so a rebuild can still account for the
+            # attempt rather than showing a run that quietly fetched less.
+            store.write_observation_raw(run_id, observed_at, outage_id, 0, None)
+            tally.errors.append(f"{outage_id}: {exc}")
+            continue
+
+        store.write_observation_raw(run_id, observed_at, outage_id, 200, body)
+        drift.extend(f"outage {outage_id}: {p}" for p in check_detail_schema(body))
+        if not isinstance(body, dict):
+            continue
+        store.apply_detail(observed_at, normalize_detail(body))
+        # Committed per detail so a run killed outright still leaves the
+        # database knowing what it fetched; the next run then carries on
+        # rather than starting the same list over.
+        store.conn.commit()
+        tally.fetched += 1
+    return tally
+
+
 def _collect(store: Store, client: EsbClient, delay_ms: int, stop: list, deadline: float) -> int:
     started_at = utc_now_iso()
     # Timestamps are only second-resolution, so they cannot identify a run on
@@ -276,63 +336,30 @@ def _collect(store: Store, client: EsbClient, delay_ms: int, stop: list, deadlin
     skipped = len(listed_ids) - len(todo)
 
     # --- details ----------------------------------------------------------
-    fetched = 0
-    purged = 0
-    done = 0
-    errors: list[str] = []
-    for index, outage_id in enumerate(todo):
-        if index:
-            time.sleep(delay_ms / 1000.0)
-        # Checked after the sleep: a SIGTERM that lands during it resumes the
-        # sleep, and must not start one more fetch. The first fetch always
-        # runs, so a tiny budget still makes progress.
-        if stop or (index and time.monotonic() >= deadline):
-            break
-        done += 1
-        observed_at = utc_now_iso()
-        try:
-            body = client.get_outage_detail(outage_id)
-        except NotFound:
-            # Normal: purged between the list call and this one. The stub row
-            # from apply_list keeps its ID and coordinates.
-            store.write_observation_raw(run_id, observed_at, outage_id, 404, None)
-            purged += 1
-            continue
-        except AuthError as exc:
-            # The key died mid-run. Stop immediately rather than burning
-            # through hundreds of guaranteed-failing requests.
-            store.finish_run(
-                run_id=run_id,
-                started_at_utc=started_at,
-                finished_at_utc=utc_now_iso(),
-                status="auth_error",
-                exit_code=alert.EXIT_AUTH,
-                n_listed=len(listed_ids),
-                n_detail_fetched=fetched,
-                n_detail_skipped=skipped,
-                n_errors=len(errors) + 1,
-                error_summary="; ".join(errors[:9] + [str(exc)]),
-            )
-            return alert.fail(alert.auth_banner(client.masked_key, str(exc)), alert.EXIT_AUTH)
-        except (TransientError, ApiError) as exc:
-            # Logged with status 0 so a rebuild can still account for the
-            # attempt rather than showing a run that quietly fetched less.
-            store.write_observation_raw(run_id, observed_at, outage_id, 0, None)
-            errors.append(f"{outage_id}: {exc}")
-            continue
+    tally = _fetch_details(store, client, run_id, todo, delay_ms, stop, deadline, drift)
+    if tally.auth_error is not None:
+        store.finish_run(
+            run_id=run_id,
+            started_at_utc=started_at,
+            finished_at_utc=utc_now_iso(),
+            status="auth_error",
+            exit_code=alert.EXIT_AUTH,
+            n_listed=len(listed_ids),
+            n_detail_fetched=tally.fetched,
+            n_detail_skipped=skipped,
+            n_errors=len(tally.errors) + 1,
+            error_summary="; ".join(tally.errors[:9] + [str(tally.auth_error)]),
+        )
+        return alert.fail(
+            alert.auth_banner(client.masked_key, str(tally.auth_error)), alert.EXIT_AUTH
+        )
 
-        store.write_observation_raw(run_id, observed_at, outage_id, 200, body)
-        drift.extend(f"outage {outage_id}: {p}" for p in check_detail_schema(body))
-        if not isinstance(body, dict):
-            continue
-        store.apply_detail(observed_at, normalize_detail(body))
-        # Committed per detail so a run killed outright still leaves the
-        # database knowing what it fetched; the next run then carries on
-        # rather than starting the same list over.
-        store.conn.commit()
-        fetched += 1
+    return _finish(store, run_id, started_at, listed_ids, skipped, todo, tally, drift)
 
-    # --- outcome ----------------------------------------------------------
+
+def _finish(store, run_id, started_at, listed_ids, skipped, todo, tally, drift):
+    """Record how the run went, print its summary and return its exit code."""
+    fetched, purged, done, errors = tally.fetched, tally.purged, tally.done, tally.errors
     attempted = done - purged
     failed = len(errors)
     left = len(todo) - done
