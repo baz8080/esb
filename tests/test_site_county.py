@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 import statusui
 
 from esb_site import model, render
+from tests.helpers import text_of
 from tests.test_site_model import SiteModelCase, detail
 
 # Late enough that July, August and September are all in the month list, and
@@ -45,11 +46,6 @@ class CountyPageCase(SiteModelCase):
         cells = re.findall(r"<td>(.*?)</td>", row)
         # the first heading is the row's own <th>, which is not a <td>
         return cells[heads.index(heading) - 1]
-
-    def text_of(self, page):
-        """The page as a reader with no stylesheet would read it."""
-        body = re.sub(r"<(script|style).*?</\1>", "", page, flags=re.S)
-        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", body)).strip()
 
 
 class TestTheSubjectIsACounty(CountyPageCase):
@@ -232,19 +228,19 @@ class TestTheCompensationColumn(CountyPageCase):
 class TestTheEstimateColumn(CountyPageCase):
     """The share of ESB's first estimates kept, beside the share back in four hours."""
 
-    def restored(self, i, restore):
+    def restored(self, number, restore):
         # distinct places and starts, or the merge folds them into one event
         self.observe(
             detail(
-                str(i),
+                str(number),
                 outageType="Restored",
-                location=f"Place{i}",
-                point={"c": f"53.3{i}858,-6.27098"},
-                startTime=f"1{i}/08/2026 09:00",
-                estRestoreTime=f"1{i}/08/2026 13:00",
-                restoreTime=f"1{i}/08/2026 {restore}",
+                location=f"Place{number}",
+                point={"c": f"53.3{number}858,-6.27098"},
+                startTime=f"1{number}/08/2026 09:00",
+                estRestoreTime=f"1{number}/08/2026 13:00",
+                restoreTime=f"1{number}/08/2026 {restore}",
             ),
-            datetime(2026, 8, 10 + i, 14, 0, tzinfo=UTC),
+            datetime(2026, 8, 10 + number, 14, 0, tzinfo=UTC),
         )
 
     def test_the_share_is_per_outage_and_five_is_enough_to_show(self):
@@ -276,16 +272,16 @@ class TestTheEstimateColumn(CountyPageCase):
 class TestWhereFaultsKeepHappening(CountyPageCase):
     """The county page ranks ESB's fault locations; nothing else on the site does."""
 
-    def fault(self, i, location, **over):
+    def fault(self, number, location, **over):
         self.observe(
             detail(
-                str(i),
+                str(number),
                 location=location,
-                point={"c": f"53.3{i % 10}858,-6.27098"},
-                startTime=f"{1 + i:02d}/08/2026 09:00",
+                point={"c": f"53.3{number % 10}858,-6.27098"},
+                startTime=f"{1 + number:02d}/08/2026 09:00",
                 **over,
             ),
-            datetime(2026, 8, 1 + i, 10, 0, tzinfo=UTC),
+            datetime(2026, 8, 1 + number, 10, 0, tzinfo=UTC),
         )
 
     def spots(self):
@@ -447,7 +443,7 @@ class TestAnUngradedMonthSaysWhy(CountyPageCase):
         self.poll(datetime(2026, 9, 2, 20, 0, tzinfo=UTC), n_listed=1)
         page = self.render_county(now=datetime(2026, 9, 2, 20, 0, tzinfo=UTC))
         self.assertIn('<div class="ungraded">September 2026 is too new to grade.', page)
-        self.assertIn("September 2026 is too new to grade", self.text_of(page))
+        self.assertIn("September 2026 is too new to grade", text_of(page))
 
     def test_a_month_that_can_never_reach_five_days_promises_no_date(self):
         """Collection opened at 21:02 on 31 July, so July holds two hours and
@@ -510,7 +506,7 @@ class TestAnUngradedMonthSaysWhy(CountyPageCase):
         self.observe(detail("1"), datetime(2026, 8, 10, 10, 0, tzinfo=UTC))
         self.poll(datetime(2026, 9, 10, 0, 0, tzinfo=UTC), n_listed=1)
         page = self.render_county()
-        self.assertIn("Too few faults in September 2026", self.text_of(page))
+        self.assertIn("Too few faults in September 2026", text_of(page))
 
     def test_the_app_carries_the_same_sentences(self):
         """Three surfaces show the same dash - this page, the app's county view
@@ -573,7 +569,7 @@ class TestThePageStandsAlone(CountyPageCase):
         self.assertNotIn("data.js", page)
         self.assertNotIn("ESB_DATA", page)
         self.assertNotIn("ESB_CASES", page)
-        self.assertGreater(len(self.text_of(page)), 600)
+        self.assertGreater(len(text_of(page)), 600)
 
     def test_no_template_marker_survives(self):
         self.observe(detail("1"), datetime(2026, 8, 10, 10, 0, tzinfo=UTC))
@@ -593,7 +589,7 @@ class TestTheHistoryListing(unittest.TestCase):
     """A hand-made shard: the rule under test is a count, and building a
     thousand outages through the store would say nothing extra about it."""
 
-    def shard_of(self, n):
+    def shard_of(self, count):
         return {
             "2026-08": [
                 [
@@ -610,15 +606,15 @@ class TestTheHistoryListing(unittest.TestCase):
                     None,
                     0,
                 ]
-                for i in range(n)
+                for i in range(count)
             ]
         }
 
-    def page_for(self, n):
+    def page_for(self, count):
         index = model.SmallAreaIndex.load()
         now = datetime(2026, 8, 31, tzinfo=UTC)
         data, _, months, _ = render.build([], index, now, now)
-        return render.county_page("Dublin", data, self.shard_of(n), months, now, index.counties)
+        return render.county_page("Dublin", data, self.shard_of(count), months, now, index.counties)
 
     def test_a_short_county_shows_everything_and_says_nothing_about_more(self):
         page = self.page_for(3)

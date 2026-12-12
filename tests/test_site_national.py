@@ -272,12 +272,12 @@ class PayloadCase(unittest.TestCase):
 
     def test_every_county_has_a_page_and_a_shard(self):
         for county in self.data["counties"]:
-            s = render.slug(county)
-            self.assertTrue((self.dir / "c" / f"{s}.csv").exists(), county)
-            self.assertTrue((self.dir / "c" / f"{s}.html").exists(), county)
+            slug = render.slug(county)
+            self.assertTrue((self.dir / "c" / f"{slug}.csv").exists(), county)
+            self.assertTrue((self.dir / "c" / f"{slug}.html").exists(), county)
             # Written even for a county with nothing in it, so the loader never
             # has to tell a 404 apart from a quiet county.
-            self.assertTrue((self.dir / "h" / f"{s}.js").exists(), county)
+            self.assertTrue((self.dir / "h" / f"{slug}.js").exists(), county)
 
     def test_day_cells_are_one_character_per_day(self):
         for county, months in self.data["stats"].items():

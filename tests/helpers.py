@@ -6,6 +6,7 @@ import contextlib
 import gc
 import io
 import json
+import re
 from pathlib import Path
 
 from esb_outages.client import AuthError, NotFound, TransientError
@@ -122,3 +123,9 @@ __all__ = [
     "NotFound",
     "TransientError",
 ]
+
+
+def text_of(page):
+    """The page as a reader with no stylesheet would read it."""
+    body = re.sub(r"<(script|style).*?</\1>", "", page, flags=re.S)
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", body)).strip()

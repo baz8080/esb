@@ -233,25 +233,25 @@ class TestRawLogAndCompaction(StoreTestCase):
 
     def test_a_torn_last_line_does_not_take_the_next_record_with_it(self):
         self.store.write_run_raw("r1", "2026-08-01T10:00:00Z", 200, {"outageMessage": []})
-        with (self.data_dir / "raw" / "runs-2026-08.jsonl").open("a") as fh:
-            fh.write('{"event": "end", "run_id": "r1", "fin')
+        with (self.data_dir / "raw" / "runs-2026-08.jsonl").open("a") as log_file:
+            log_file.write('{"event": "end", "run_id": "r1", "fin')
         self.store.write_run_raw("r2", "2026-08-01T10:30:00Z", 200, {"outageMessage": []})
         self.assertEqual([r["run_id"] for r in self.store.iter_raw("runs")], ["r1", "r2"])
         self.assertEqual(len(self.store.malformed_lines), 1)
 
     def test_a_line_torn_inside_a_fada_is_one_bad_line(self):
         self.store.write_run_raw("r1", "2026-08-01T10:00:00Z", 200, {"outageMessage": []})
-        with (self.data_dir / "raw" / "runs-2026-08.jsonl").open("ab") as fh:
-            fh.write('{"run_id": "r2", "location": "Dún'.encode()[:-2])
+        with (self.data_dir / "raw" / "runs-2026-08.jsonl").open("ab") as log_file:
+            log_file.write('{"run_id": "r2", "location": "Dún'.encode()[:-2])
         self.store.write_run_raw("r3", "2026-08-01T11:00:00Z", 200, {"outageMessage": []})
         self.assertEqual([r["run_id"] for r in self.store.iter_raw("runs")], ["r1", "r3"])
         self.assertEqual(len(self.store.malformed_lines), 1)
 
     def test_a_corrupted_byte_is_a_bad_line_not_a_changed_record(self):
         self.store.write_run_raw("r1", "2026-08-01T10:00:00Z", 200, {"outageMessage": []})
-        with (self.data_dir / "raw" / "runs-2026-08.jsonl").open("ab") as fh:
+        with (self.data_dir / "raw" / "runs-2026-08.jsonl").open("ab") as log_file:
             # still valid JSON if the stray byte were replaced
-            fh.write(b'{"location": "D\xc3n", "run_id": "r2"}\n')
+            log_file.write(b'{"location": "D\xc3n", "run_id": "r2"}\n')
         self.assertEqual([r["run_id"] for r in self.store.iter_raw("runs")], ["r1"])
         self.assertEqual(len(self.store.malformed_lines), 1)
 
@@ -266,15 +266,15 @@ class TestRawLogAndCompaction(StoreTestCase):
         import gzip
 
         self.store.write_run_raw("old", "2020-01-15T10:00:00Z", 200, {"outageMessage": []})
-        with (self.data_dir / "raw" / "runs-2020-01.jsonl").open("a") as fh:
-            fh.write('{"run_id": "torn", "sta')
+        with (self.data_dir / "raw" / "runs-2020-01.jsonl").open("a") as log_file:
+            log_file.write('{"run_id": "torn", "sta')
         self.store.compact()
         self.store.write_run_raw("late", "2020-01-31T23:00:00Z", 200, {"outageMessage": []})
         path = self.data_dir / "raw" / "runs-2020-01.jsonl"
         self.store.compact()
         self.assertIn("late", [r["run_id"] for r in self.store.iter_raw("runs")])
-        with gzip.open(str(path) + ".gz", "rt") as fh:
-            self.assertIn("late", fh.read())
+        with gzip.open(str(path) + ".gz", "rt") as log_file:
+            self.assertIn("late", log_file.read())
 
     def test_compact_gzips_old_months_and_keeps_current(self):
         from esb_outages.store import utc_now_iso

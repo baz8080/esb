@@ -18,6 +18,7 @@ from pathlib import Path
 
 from esb_site import model, render
 from esb_site.model import SA_TOWNS_PATH
+from tests.helpers import text_of
 from tests.test_site_model import SiteModelCase, detail
 
 # Late enough that July, August and September are all in the month list.
@@ -90,9 +91,9 @@ class TestWhichAreasGetOne(unittest.TestCase):
         file changes shape these move, and the choice deserves re-making rather
         than inheriting."""
         codes = {}
-        with open(SA_TOWNS_PATH, newline="", encoding="utf-8") as fh:
-            for r in csv.DictReader(fh):
-                codes.setdefault(r["town_code"], (r["town_name"], r["town_county"]))
+        with open(SA_TOWNS_PATH, newline="", encoding="utf-8") as towns_file:
+            for row in csv.DictReader(towns_file):
+                codes.setdefault(row["town_code"], (row["town_name"], row["town_county"]))
         self.assertEqual(len(codes), 3717)
         self.assertEqual(sum(1 for c in codes if model.area_has_page(c)), 904)
         self.assertEqual(sum(1 for c in codes if c.startswith("ed:")), 2808)
@@ -105,9 +106,9 @@ class TestWhichAreasGetOne(unittest.TestCase):
         """A code is not a filename, so the path is keyed on county and name;
         name alone repeats across counties."""
         codes = {}
-        with open(SA_TOWNS_PATH, newline="", encoding="utf-8") as fh:
-            for r in csv.DictReader(fh):
-                codes.setdefault(r["town_code"], (r["town_name"], r["town_county"]))
+        with open(SA_TOWNS_PATH, newline="", encoding="utf-8") as towns_file:
+            for row in csv.DictReader(towns_file):
+                codes.setdefault(row["town_code"], (row["town_name"], row["town_county"]))
         paths = [
             render.area_path(county, name)
             for code, (name, county) in codes.items()
@@ -205,10 +206,6 @@ class AreaSiteCase(SiteModelCase):
         self.assertTrue(body.startswith("window.ESB_PLACES = "))
         return json.loads(body.split(" = ", 1)[1].rstrip(";\n"))
 
-    def text_of(self, page):
-        body = re.sub(r"<(script|style).*?</\1>", "", page, flags=re.S)
-        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", body)).strip()
-
 
 class TestTheSearchIndex(AreaSiteCase):
     """search.js is what the box fetches on the first keystroke. A name with a
@@ -288,7 +285,7 @@ class TestThePage(AreaSiteCase):
         self.assertNotIn("data.js", page)
         self.assertNotIn("ESB_DATA", page)
         self.assertNotIn("ESB_CASES", page)
-        self.assertGreater(len(self.text_of(page)), 400)
+        self.assertGreater(len(text_of(page)), 400)
 
     def test_it_says_the_pin_is_the_fault_not_the_footprint(self):
         """The one thing this page must not overclaim. ESB publishes a point
