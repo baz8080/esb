@@ -218,15 +218,10 @@ def _run_status(partial, drift, left):
     return status, code
 
 
-def _collect(store: Store, client: EsbClient, delay_ms: int, stop: list, deadline: float) -> int:
-    started_at = utc_now_iso()
-    # Timestamps are only second-resolution, so they cannot identify a run on
-    # their own; rebuild groups observations by run_id and needs it unique.
-    run_id = f"{started_at}-{uuid.uuid4().hex[:8]}"
-
-    # --- list -------------------------------------------------------------
+def _fetch_list(store: Store, client: EsbClient, run_id: str, started_at: str):
+    """The list body and None, or None and the exit code of a run that ended at the list."""
     try:
-        list_body = client.get_outage_list()
+        return client.get_outage_list(), None
     except AuthError as exc:
         store.write_run_raw(run_id, started_at, 401, None, status="auth_error")
         store.finish_run(
@@ -238,7 +233,7 @@ def _collect(store: Store, client: EsbClient, delay_ms: int, stop: list, deadlin
             n_errors=1,
             error_summary=str(exc),
         )
-        return alert.fail(alert.auth_banner(client.masked_key, str(exc)), alert.EXIT_AUTH)
+        return None, alert.fail(alert.auth_banner(client.masked_key, str(exc)), alert.EXIT_AUTH)
     except (TransientError, ApiError, NotFound) as exc:
         store.write_run_raw(run_id, started_at, 0, None, status="unreachable")
         store.finish_run(
@@ -250,7 +245,19 @@ def _collect(store: Store, client: EsbClient, delay_ms: int, stop: list, deadlin
             n_errors=1,
             error_summary=str(exc),
         )
-        return alert.fail(alert.unreachable_banner(str(exc)), alert.EXIT_UNREACHABLE)
+        return None, alert.fail(alert.unreachable_banner(str(exc)), alert.EXIT_UNREACHABLE)
+
+
+def _collect(store: Store, client: EsbClient, delay_ms: int, stop: list, deadline: float) -> int:
+    started_at = utc_now_iso()
+    # Timestamps are only second-resolution, so they cannot identify a run on
+    # their own; rebuild groups observations by run_id and needs it unique.
+    run_id = f"{started_at}-{uuid.uuid4().hex[:8]}"
+
+    # --- list -------------------------------------------------------------
+    list_body, failed_with = _fetch_list(store, client, run_id, started_at)
+    if failed_with is not None:
+        return failed_with
 
     # Durability point: the list is on disk before anything else happens.
     store.write_run_raw(run_id, started_at, 200, list_body)
