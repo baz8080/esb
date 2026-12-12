@@ -227,17 +227,17 @@ class Store:
     def _append_raw(self, kind: str, month: str, record: dict) -> None:
         path = self.raw_dir / f"{kind}-{month}.jsonl"
         line = json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n"
-        with path.open("a+b") as fh:
+        with path.open("a+b") as log_file:
             # A line torn by a power cut would swallow this one too, and a run's
             # start line is its only copy of the list.
-            if fh.seek(0, os.SEEK_END):
-                fh.seek(-1, os.SEEK_END)
-                if fh.read(1) != b"\n":
+            if log_file.seek(0, os.SEEK_END):
+                log_file.seek(-1, os.SEEK_END)
+                if log_file.read(1) != b"\n":
                     line = "\n" + line
-            fh.write(line.encode("utf-8"))
-            fh.flush()
+            log_file.write(line.encode("utf-8"))
+            log_file.flush()
             # The point of this file is to survive the NAS losing power mid-run.
-            os.fsync(fh.fileno())
+            os.fsync(log_file.fileno())
 
     def write_run_raw(
         self,
@@ -327,8 +327,8 @@ class Store:
             if (found.group(1) if found else path.name) != month:
                 month = found.group(1) if found else path.name
                 seen.clear()
-            with _open_maybe_gzip(path) as fh:
-                for lineno, line in enumerate(fh, 1):
+            with _open_maybe_gzip(path) as log_file:
+                for lineno, line in enumerate(log_file, 1):
                     line = line.strip()
                     if not line:
                         continue
@@ -518,7 +518,7 @@ class Store:
                 f" VALUES (?, {marks}, ?, ?, ?, 1)",
                 (
                     outage_id,
-                    *[normalized[c] for c in DETAIL_COLUMNS],
+                    *[normalized[conn] for conn in DETAIL_COLUMNS],
                     observed_at,
                     observed_at,
                     observed_at,
@@ -535,12 +535,12 @@ class Store:
                     self._record_change(outage_id, observed_at, "detail", field, old, new)
                     changes += 1
 
-        assignments = ", ".join(f"{c} = ?" for c in DETAIL_COLUMNS)
+        assignments = ", ".join(f"{conn} = ?" for conn in DETAIL_COLUMNS)
         self.conn.execute(
             f"UPDATE outage SET {assignments}, last_seen_utc = ?,"
             f" last_detail_utc = ?, has_detail = 1 WHERE outage_id = ?",
             (
-                *[normalized[c] for c in DETAIL_COLUMNS],
+                *[normalized[conn] for conn in DETAIL_COLUMNS],
                 observed_at,
                 observed_at,
                 outage_id,
@@ -721,34 +721,34 @@ class Store:
         return [tuple(r) for r in outages] + [tuple(r) for r in changes]
 
     def stats(self) -> dict:
-        c = self.conn
-        row = c.execute(
+        conn = self.conn
+        row = conn.execute(
             "SELECT COUNT(*) n, SUM(is_final) final, SUM(has_detail) detailed,"
             " SUM(tz_ambiguous) ambiguous, MIN(first_seen_utc) first,"
             " MAX(last_seen_utc) last FROM outage"
         ).fetchone()
-        by_type = c.execute(
+        by_type = conn.execute(
             "SELECT outage_type, COUNT(*) n FROM outage GROUP BY outage_type ORDER BY n DESC"
         ).fetchall()
-        runs = c.execute(
+        runs = conn.execute(
             "SELECT COUNT(*) n, MIN(started_at_utc) first, MAX(started_at_utc) last FROM run"
         ).fetchone()
-        changes = c.execute("SELECT COUNT(*) n FROM outage_change").fetchone()
+        changes = conn.execute("SELECT COUNT(*) n FROM outage_change").fetchone()
         raw_bytes = sum(
             p.stat().st_size for kind in ("runs", "observations") for p in self.raw_files(kind)
         )
-        recent = c.execute(
+        recent = conn.execute(
             "SELECT started_at_utc, status, n_listed, n_detail_fetched,"
             " n_detail_skipped, n_errors FROM run"
             " WHERE n_listed IS NOT NULL ORDER BY started_at_utc DESC LIMIT 6"
         ).fetchall()
         # Fetch efficiency over the recent window: the number to watch after a
         # change to the poll interval or the dormancy back-off.
-        window = c.execute(
+        window = conn.execute(
             "SELECT SUM(n_detail_fetched) f, SUM(n_detail_skipped) s FROM run"
             " WHERE status = 'ok' AND n_listed IS NOT NULL"
         ).fetchone()
-        cut_short = c.execute("SELECT COUNT(*) n FROM run WHERE status = 'cut_short'").fetchone()
+        cut_short = conn.execute("SELECT COUNT(*) n FROM run WHERE status = 'cut_short'").fetchone()
         return {
             "outages": row["n"] or 0,
             "final": row["final"] or 0,

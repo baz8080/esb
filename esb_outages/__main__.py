@@ -16,48 +16,48 @@ from .store import Store
 DEFAULT_DATA_DIR = os.environ.get("ESB_DATA_DIR", "/data")
 
 
-def _human_bytes(n: int) -> str:
+def _human_bytes(size: int) -> str:
     for unit in ("B", "KiB", "MiB", "GiB"):
-        if n < 1024 or unit == "GiB":
-            return f"{n:.1f} {unit}" if unit != "B" else f"{n} B"
-        n /= 1024.0
-    return f"{n:.1f} GiB"
+        if size < 1024 or unit == "GiB":
+            return f"{size:.1f} {unit}" if unit != "B" else f"{size} B"
+        size /= 1024.0
+    return f"{size:.1f} GiB"
 
 
 def cmd_stats(args) -> int:
     with Store(args.data_dir) as store:
-        s = store.stats()
-    print(f"outages tracked : {s['outages']}")
-    print(f"  with detail   : {s['detailed']}")
-    print(f"  finalised     : {s['final']}")
-    print(f"  DST-ambiguous : {s['tz_ambiguous']}")
-    for outage_type, n in s["by_type"]:
-        print(f"    {outage_type or '(unknown)':<10} {n}")
-    print(f"field changes   : {s['changes']}")
-    print(f"runs recorded   : {s['runs']}")
-    print(f"coverage        : {s['first_run'] or '-'} .. {s['last_run'] or '-'}")
-    print(f"raw log size    : {_human_bytes(s['raw_bytes'])}")
-    print(f"database size   : {_human_bytes(s['db_bytes'])}")
+        stats = store.stats()
+    print(f"outages tracked : {stats['outages']}")
+    print(f"  with detail   : {stats['detailed']}")
+    print(f"  finalised     : {stats['final']}")
+    print(f"  DST-ambiguous : {stats['tz_ambiguous']}")
+    for outage_type, count in stats["by_type"]:
+        print(f"    {outage_type or '(unknown)':<10} {count}")
+    print(f"field changes   : {stats['changes']}")
+    print(f"runs recorded   : {stats['runs']}")
+    print(f"coverage        : {stats['first_run'] or '-'} .. {stats['last_run'] or '-'}")
+    print(f"raw log size    : {_human_bytes(stats['raw_bytes'])}")
+    print(f"database size   : {_human_bytes(stats['db_bytes'])}")
 
-    fetched, skipped = s["total_fetched"], s["total_skipped"]
+    fetched, skipped = stats["total_fetched"], stats["total_skipped"]
     if fetched or skipped:
         pct = skipped / (fetched + skipped) * 100
         print(f"\ndetail fetches  : {fetched} made, {skipped} skipped ({pct:.0f}% avoided)")
-    if s["cut_short"]:
+    if stats["cut_short"]:
         # The storm signal: runs the service timeout stopped with work left.
-        print(f"runs cut short  : {s['cut_short']}")
-    if s["recent_runs"]:
+        print(f"runs cut short  : {stats['cut_short']}")
+    if stats["recent_runs"]:
         print("\nrecent runs:")
         print(
             f"  {'started':<21}{'status':<9}{'listed':>7}{'fetched':>9}{'cached':>8}{'errors':>8}"
         )
-        for r in s["recent_runs"]:
+        for run in stats["recent_runs"]:
             print(
-                f"  {r['started_at_utc']:<21}{r['status'] or '':<9}"
-                f"{r['n_listed'] if r['n_listed'] is not None else '-':>7}"
-                f"{r['n_detail_fetched'] if r['n_detail_fetched'] is not None else '-':>9}"
-                f"{r['n_detail_skipped'] if r['n_detail_skipped'] is not None else '-':>8}"
-                f"{r['n_errors'] if r['n_errors'] is not None else '-':>8}"
+                f"  {run['started_at_utc']:<21}{run['status'] or '':<9}"
+                f"{run['n_listed'] if run['n_listed'] is not None else '-':>7}"
+                f"{run['n_detail_fetched'] if run['n_detail_fetched'] is not None else '-':>9}"
+                f"{run['n_detail_skipped'] if run['n_detail_skipped'] is not None else '-':>8}"
+                f"{run['n_errors'] if run['n_errors'] is not None else '-':>8}"
             )
     return alert.EXIT_OK
 

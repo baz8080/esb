@@ -167,14 +167,14 @@ def parse_utc(value):
     return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
 
 
-def fmt_utc(dt):
+def fmt_utc(moment):
     """The inverse of parse_utc, and the one place the shape is written."""
-    return dt.strftime("%Y-%m-%dT%H:%M:%SZ") if dt else ""
+    return moment.strftime("%Y-%m-%dT%H:%M:%SZ") if moment else ""
 
 
-def local(dt):
+def local(moment):
     """An instant on the Dublin wall clock, which months and days are cut by."""
-    return dt.astimezone(DUBLIN)
+    return moment.astimezone(DUBLIN)
 
 
 def midnight(day):
@@ -248,7 +248,11 @@ def estimate_share(outages):
     Per outage, not per customer: an estimate is one statement about one
     outage. None under MIN_ESTIMATES, the way the grade withholds its letter.
     """
-    kept = [k for k in (o.kept_estimate() for o in outages if not o.planned) if k is not None]
+    kept = [
+        k
+        for k in (outage.kept_estimate() for outage in outages if not outage.planned)
+        if k is not None
+    ]
     if len(kept) < MIN_ESTIMATES:
         return None, len(kept)
     return 100.0 * sum(kept) / len(kept), len(kept)
@@ -292,18 +296,20 @@ class SmallAreaIndex:
             )
             self.county_pop[county] += pop
             self.town_pop[code] += pop
-            s = sums[code]
-            s[0] += lat * pop
-            s[1] += lon * pop
-            s[2] += lat
-            s[3] += lon
-            s[4] += 1
+            totals = sums[code]
+            totals[0] += lat * pop
+            totals[1] += lon * pop
+            totals[2] += lat
+            totals[3] += lon
+            totals[4] += 1
         # Pop-weighted: "near" means near an area's people. A zero-pop code
         # (none in the shipped CSV) falls back to the plain mean, not a crash.
         self.centroids = {}
-        for code, (wlat, wlon, plat, plon, n) in sums.items():
+        for code, (wlat, wlon, plat, plon, area_count) in sums.items():
             pop = self.town_pop[code]
-            self.centroids[code] = (wlat / pop, wlon / pop) if pop else (plat / n, plon / n)
+            self.centroids[code] = (
+                (wlat / pop, wlon / pop) if pop else (plat / area_count, plon / area_count)
+            )
         self.counties = sorted(self.county_pop)
         national = sum(self.county_pop.values())
         # ESB publishes no per-county customer count, so customers are
@@ -315,15 +321,15 @@ class SmallAreaIndex:
     @classmethod
     def load(cls, pop_path=SA_POP_PATH, towns_path=SA_TOWNS_PATH):
         places = {}
-        with open(towns_path, encoding="utf-8") as fh:
-            for r in csv.DictReader(fh):
-                places[r["guid"]] = (r["town_county"], r["town_code"], r["town_name"])
+        with open(towns_path, encoding="utf-8") as csv_file:
+            for row in csv.DictReader(csv_file):
+                places[row["guid"]] = (row["town_county"], row["town_code"], row["town_name"])
         rows = []
-        with open(pop_path, encoding="utf-8") as fh:
-            for r in csv.DictReader(fh):
-                place = places.get(r["guid"])
+        with open(pop_path, encoding="utf-8") as csv_file:
+            for row in csv.DictReader(csv_file):
+                place = places.get(row["guid"])
                 if place:
-                    rows.append((float(r["lat"]), float(r["lon"]), *place, int(r["pop"])))
+                    rows.append((float(row["lat"]), float(row["lon"]), *place, int(row["pop"])))
         return cls(rows)
 
     def place(self, lat, lon):
@@ -331,18 +337,20 @@ class SmallAreaIndex:
         key = (round(lat, 4), round(lon, 4))
         if key in self._cache:
             return self._cache[key]
-        by, bx = math.floor(lat / self.BIN), math.floor(lon / self.BIN)
+        lat_bin, lon_bin = math.floor(lat / self.BIN), math.floor(lon / self.BIN)
         km_per_bin = self.BIN * 111.0 * math.cos(math.radians(lat))
         best, best_d = None, float("inf")
         for ring in range(0, 40):
-            for dy in range(-ring, ring + 1):
-                for dx in range(-ring, ring + 1):
-                    if max(abs(dy), abs(dx)) != ring:
+            for lat_step in range(-ring, ring + 1):
+                for lon_step in range(-ring, ring + 1):
+                    if max(abs(lat_step), abs(lon_step)) != ring:
                         continue  # only the cells this ring adds
-                    for slat, slon, county, code, town in self._bins.get((by + dy, bx + dx), ()):
-                        d = km(lat, lon, slat, slon)
-                        if d < best_d:
-                            best, best_d = (county, code, town), d
+                    for slat, slon, county, code, town in self._bins.get(
+                        (lat_bin + lat_step, lon_bin + lon_step), ()
+                    ):
+                        distance = km(lat, lon, slat, slon)
+                        if distance < best_d:
+                            best, best_d = (county, code, town), distance
             # Every bin within `ring` of the target has now been read, so any
             # centroid still unseen is at least that many bins away. Once the
             # best hit is closer than that floor, no further ring can beat it -
@@ -419,13 +427,13 @@ def label_repeats(events):
     chain so the page can say so.
     """
     by_place = defaultdict(list)
-    for o in events:
-        if not o.planned:
-            by_place[(o.county, o.location)].append(o)
+    for event in events:
+        if not event.planned:
+            by_place[(event.county, event.location)].append(event)
 
     chains = {}
     for group in by_place.values():
-        group.sort(key=lambda o: o.start)
+        group.sort(key=lambda outage: outage.start)
         run = [group[0]]
         for prev, cur in zip(group, group[1:], strict=False):
             gap = (cur.start - prev.end).total_seconds()
@@ -438,20 +446,20 @@ def label_repeats(events):
 
     if not chains:
         return events
-    return [o._replace(chain=chains.get(o.id, ())) for o in events]
+    return [outage._replace(chain=chains.get(outage.id, ())) for outage in events]
 
 
-def _near(a, b):
-    if None in (a.lat, a.lon, b.lat, b.lon):
+def _near(first, second):
+    if None in (first.lat, first.lon, second.lat, second.lon):
         return True
-    return km(a.lat, a.lon, b.lat, b.lon) <= REPEAT_RADIUS_KM
+    return km(first.lat, first.lon, second.lat, second.lon) <= REPEAT_RADIUS_KM
 
 
 def _tag(run, chains):
     if len(run) < 2:
         return
-    for i, o in enumerate(run):
-        chains[o.id] = (i + 1, len(run))
+    for i, outage in enumerate(run):
+        chains[outage.id] = (i + 1, len(run))
 
 
 def merge_events(outages):
@@ -471,50 +479,53 @@ def merge_events(outages):
     stands. 1,457 IDs collapse to 1,321 events.
     """
     groups = defaultdict(list)
-    for o in outages:
-        groups[(o.county, *_event_key(o))].append(o)
+    for outage in outages:
+        groups[(outage.county, *_event_key(outage))].append(outage)
     return sorted(
         (_merge_group(members) for members in groups.values()),
-        key=lambda o: o.start,
+        key=lambda outage: outage.start,
     )
 
 
-def _event_key(o):
-    return o.location, o.start, o.planned
+def _event_key(outage):
+    return outage.location, outage.start, outage.planned
 
 
 def event_count(outages):
     """ESB events, not rows: an event straddling a county line is merged per
     county, so each page carries its own customers, but it is one event."""
     groups = defaultdict(list)
-    for o in outages:
-        groups[_event_key(o)].append(o)
-    n = 0
+    for outage in outages:
+        groups[_event_key(outage)].append(outage)
+    count = 0
     for members in groups.values():
         anchors = []
-        for o in members:
-            if not any(km(a.lat, a.lon, o.lat, o.lon) <= COUNTY_LINE_KM for a in anchors):
-                anchors.append(o)
-        n += len(anchors)
-    return n
+        for outage in members:
+            if not any(km(a.lat, a.lon, outage.lat, outage.lon) <= COUNTY_LINE_KM for a in anchors):
+                anchors.append(outage)
+        count += len(anchors)
+    return count
 
 
 def _merge_group(members):
     if len(members) == 1:
         return members[0]
-    lead = max(members, key=lambda o: o.customers)
+    lead = max(members, key=lambda outage: outage.customers)
     start = lead.start
-    confirmed = [o.end for o in members if o.end_src == "restored"]
-    others = [o.end for o in members if o.end_src != "restored"]
+    confirmed = [outage.end for outage in members if outage.end_src == "restored"]
+    others = [outage.end for outage in members if outage.end_src != "restored"]
     if confirmed and (not others or max(others) <= max(confirmed) + POLL_INTERVAL):
         # Every section has a confirmed restore time, and nothing outlasts them
         # by more than a poll cycle. A record lingering a minute past the last
         # restoration is the feed catching up, not the outage continuing, and
         # taking the latest end regardless would downgrade a confirmed end to a
         # guess over that minute.
-        ender = max((o for o in members if o.end_src == "restored"), key=lambda o: o.end)
+        ender = max(
+            (outage for outage in members if outage.end_src == "restored"),
+            key=lambda outage: outage.end,
+        )
     else:
-        ender = max(members, key=lambda o: o.end)
+        ender = max(members, key=lambda outage: outage.end)
     end, end_src = ender.end, ender.end_src
     # The record that ended the event says whether it is over. any() over the
     # members called a confirmed restore "still out" while a sibling lingered.
@@ -525,38 +536,43 @@ def _merge_group(members):
     # closed early, after ESB had already revised it down.
     est = ender.est
     # the first figure ESB named for any section, not the smallest
-    firsts = [(o.first_est_at, o.first_est) for o in members if o.first_est]
+    firsts = [(outage.first_est_at, outage.first_est) for outage in members if outage.first_est]
     first_est_at, first_est = min(firsts) if firsts else (None, None)
     if ongoing and est is None:
         # A live event borrows a sibling's estimate rather than claiming ESB
         # published none. The stale-figure risk above is about closed records.
-        est = max((o.est for o in members if o.est), default=None)
+        est = max((outage.est for outage in members if outage.est), default=None)
 
     # Customers off at any instant is the envelope over the members, not their
     # sum: each record describes part of the same event, and adding them counts
     # the same customer once per record. The envelope decays as sections return,
     # which is the shape the underlying restoration actually has.
-    bounds = sorted({b for o in members for seg in o.segments for b in seg[:2]})
+    bounds = sorted({b for outage in members for seg in outage.segments for b in seg[:2]})
     segments = []
-    for a, b in zip(bounds, bounds[1:], strict=False):
-        n = max(
-            (c for o in members for (s, e, c) in o.segments if s <= a and e >= b),
+    for seg_start, seg_end in zip(bounds, bounds[1:], strict=False):
+        customers = max(
+            (
+                c
+                for outage in members
+                for (s, e, c) in outage.segments
+                if s <= seg_start and e >= seg_end
+            ),
             default=0,
         )
-        if not n:
+        if not customers:
             continue
-        if segments and segments[-1][2] == n and segments[-1][1] == a:
-            segments[-1] = (segments[-1][0], b, n)
+        if segments and segments[-1][2] == customers and segments[-1][1] == seg_start:
+            segments[-1] = (segments[-1][0], seg_end, customers)
         else:
-            segments.append((a, b, n))
+            segments.append((seg_start, seg_end, customers))
 
     segments = segments or lead.segments
     return lead._replace(
-        ids=sorted((i for o in members for i in o.ids), key=int),
+        ids=sorted((i for outage in members for i in outage.ids), key=int),
         start=start,
         end=end,
         end_src=end_src,
-        restored=all(o.restored for o in members),
+        restored=all(outage.restored for outage in members),
         ongoing=ongoing,
         est=est,
         first_est=first_est,
@@ -575,14 +591,14 @@ def _first_estimate(row, rows_changes, start):
     state of a window, so an estimate revised inside it never reached them.
     The same sanity rule as `est`: one before the start is not an estimate.
     """
-    changes = [ch for ch in rows_changes if ch["field"] == "est_restore_time_utc"]
+    changes = [change for change in rows_changes if change["field"] == "est_restore_time_utc"]
     seen = [
         (
             parse_utc(row["first_seen_utc"]),
             changes[0]["old_value"] if changes else row["est_restore_time_utc"],
         )
     ]
-    seen += [(parse_utc(ch["observed_at_utc"]), ch["new_value"]) for ch in changes]
+    seen += [(parse_utc(change["observed_at_utc"]), change["new_value"]) for change in changes]
     for at, value in seen:
         est = parse_utc(value)
         if est and est > start:
@@ -600,7 +616,7 @@ def _envelope_updates(members, segments, end, end_src, planned):
     without supply at each point, falling as sections came back.
     """
     times, run_start = [], None
-    for at in sorted({u.at for o in members for u in o.updates}):
+    for at in sorted({u.at for outage in members for u in outage.updates}):
         # anchored as in _build_updates, so a chain of close runs cannot slide
         if times and at - run_start <= COALESCE_WINDOW:
             times[-1] = at
@@ -612,7 +628,7 @@ def _envelope_updates(members, segments, end, end_src, planned):
     updates = []
     for at in times:
         off = max((c for s, e, c in segments if s <= at < e), default=0)
-        u = Update(
+        update = Update(
             at=at,
             kind=kind if off else "Restored",
             customers=off or None,
@@ -621,8 +637,8 @@ def _envelope_updates(members, segments, end, end_src, planned):
             restore=(fmt_utc(end) if not off and end_src == "restored" else None),
             location=None,
         )
-        if not updates or u[1:] != updates[-1][1:]:
-            updates.append(u)
+        if not updates or update[1:] != updates[-1][1:]:
+            updates.append(update)
     return updates
 
 
@@ -730,8 +746,8 @@ def _timelines(conn):
 def _build_updates(row, rows_changes):
     initial = {f: None if row[f] is None else str(row[f]) for f in READER_FIELDS}
     # Walk backwards so the earliest change for each field wins the rollback.
-    for ch in reversed(rows_changes):
-        initial[ch["field"]] = ch["old_value"]
+    for change in reversed(rows_changes):
+        initial[change["field"]] = change["old_value"]
 
     def snapshot(at, state):
         return Update(
@@ -747,9 +763,9 @@ def _build_updates(row, rows_changes):
     state = dict(initial)
     run_start = parse_utc(row["first_seen_utc"])
     updates = [snapshot(run_start, state)]
-    for ch in rows_changes:
-        state[ch["field"]] = ch["new_value"]
-        at = parse_utc(ch["observed_at_utc"])
+    for change in rows_changes:
+        state[change["field"]] = change["new_value"]
+        at = parse_utc(change["observed_at_utc"])
         # One poll cycle is one update. The list response and the detail fetch
         # inside a single run land seconds apart and record their changes
         # separately, so a plain Fault -> Restored transition would otherwise
@@ -765,9 +781,9 @@ def _build_updates(row, rows_changes):
     # Collapse any consecutive states the rollback left identical (a field can
     # change and change back within one observation).
     deduped = [updates[0]]
-    for u in updates[1:]:
-        if u[1:] != deduped[-1][1:]:
-            deduped.append(u)
+    for update in updates[1:]:
+        if update[1:] != deduped[-1][1:]:
+            deduped.append(update)
     return deduped
 
 
@@ -869,8 +885,10 @@ def load_outages(db_path, sa_index, now):
             if counts:
                 # Before the first observation we only have the first count.
                 segments.append((start, counts[0][0], counts[0][1]))
-                for i, (at, n) in enumerate(counts):
-                    segments.append((at, counts[i + 1][0] if i + 1 < len(counts) else end, n))
+                for i, (at, customers) in enumerate(counts):
+                    segments.append(
+                        (at, counts[i + 1][0] if i + 1 < len(counts) else end, customers)
+                    )
             else:
                 segments.append((start, end, row["num_cust_affected"] or 0))
             # Clamped first, then tested. A segment can be non-empty in the
@@ -920,7 +938,7 @@ def load_outages(db_path, sa_index, now):
         # it, a repeat chain included. Dropped by the end the merge settles on
         # (a sibling lingering a poll past a confirmed restore is the feed
         # catching up) and before the chains are labelled.
-        events = [o for o in merge_events(outages) if o.end > COLLECTION_START]
+        events = [outage for outage in merge_events(outages) if outage.end > COLLECTION_START]
         return label_repeats(events), unplaced, until
     finally:
         conn.close()
@@ -953,11 +971,11 @@ def observed_window(ym, until):
     return max(lo, COLLECTION_START), min(hi, until)
 
 
-def overlaps(o, lo, hi):
+def overlaps(outage, lo, hi):
     """Whether outage `o` falls in the window [lo, hi). An end published past
     the horizon passes a bare overlap test against the inverted window of a
     month the data has not reached, so an empty window takes nothing."""
-    return hi > lo and o.end > lo and o.start < hi
+    return hi > lo and outage.end > lo and outage.start < hi
 
 
 def month_watched(ym, until):
@@ -1003,39 +1021,39 @@ def county_month(outages, county, customers, ym, now, until):
     per_day_fault = defaultdict(float)
     per_day_planned = set()
 
-    for o in outages:
-        if o.county != county or not o.start or not o.end:
+    for outage in outages:
+        if outage.county != county or not outage.start or not outage.end:
             continue
-        if not overlaps(o, lo, hi):
+        if not overlaps(outage, lo, hi):
             continue
-        cm = o.customer_minutes(lo, hi)
-        if o.planned:
+        minutes_lost = outage.customer_minutes(lo, hi)
+        if outage.planned:
             planned += 1
-            planned_cm += cm
+            planned_cm += minutes_lost
         else:
             faults += 1
-            fault_cm += cm
-            customers_hit += o.customers
-            if lo <= o.start < hi:
-                hours = o.minutes / 60.0
+            fault_cm += minutes_lost
+            customers_hit += outage.customers
+            if lo <= outage.start < hi:
+                hours = outage.minutes / 60.0
                 # Past 24 hours is true of an outage still out there: the clock
                 # it has already run is a lower bound, so this one still counts.
                 if hours > CHARTER_COMPENSATION_HOURS:
                     over_compensation += 1
-                if not o.ongoing:
-                    scoreable.append(o)
-                    judged += o.customers
+                if not outage.ongoing:
+                    scoreable.append(outage)
+                    judged += outage.customers
                     if hours <= CHARTER_TARGET_HOURS:
-                        judged_within += o.customers
+                        judged_within += outage.customers
 
         # Split the outage across the days it spans, so a fault running past
         # midnight colours both days in proportion to the time it took from each.
-        for seg_start, seg_end, seg_customers in o.segments:
+        for seg_start, seg_end, seg_customers in outage.segments:
             cur, stop = max(seg_start, lo), min(seg_end, hi)
             while cur < stop:
                 day = local(cur).date()
                 seg = min(stop, midnight(day + timedelta(days=1)))
-                if o.planned:
+                if outage.planned:
                     per_day_planned.add(day)
                 else:
                     per_day_fault[day] += seg_customers * (seg - cur).total_seconds() / 60.0
@@ -1046,8 +1064,8 @@ def county_month(outages, county, customers, ym, now, until):
     year, month = int(ym[:4]), int(ym[5:7])
     cells = []
     # Never from the bounds: a Dublin March is 23 hours short and October 25 long.
-    for d in range(1, calendar.monthrange(year, month)[1] + 1):
-        day = date(year, month, d)
+    for day_of_month in range(1, calendar.monthrange(year, month)[1] + 1):
+        day = date(year, month, day_of_month)
         day_lo, day_hi = midnight(day), midnight(day + timedelta(days=1))
         if day_lo >= now:
             cells.append(DAY_FUTURE)
@@ -1109,13 +1127,19 @@ def reason_label(reason):
 
 def storm_days(outages):
     counts = Counter(
-        local(o.start).date().isoformat() for o in outages if o.start and not o.planned
+        local(outage.start).date().isoformat()
+        for outage in outages
+        if outage.start and not outage.planned
     )
     return sorted(d for d, n in counts.items() if n >= STORM_FAULTS)
 
 
 def off_storm_days(outages, storms):
-    return [o for o in outages if not (o.start and local(o.start).date().isoformat() in storms)]
+    return [
+        outage
+        for outage in outages
+        if not (outage.start and local(outage.start).date().isoformat() in storms)
+    ]
 
 
 def national_ci(outages, until):
@@ -1126,7 +1150,11 @@ def national_ci(outages, until):
     """
     lo, hi = COLLECTION_START, until
     years = max((hi - lo).total_seconds(), 1.0) / (365 * 86400)
-    started = sum(o.customers for o in outages if not o.planned and o.start and o.start >= lo)
+    started = sum(
+        outage.customers
+        for outage in outages
+        if not outage.planned and outage.start and outage.start >= lo
+    )
     return started / NATIONAL_CUSTOMERS / years
 
 
@@ -1139,11 +1167,11 @@ def national_caidi(outages, until):
     and the page quotes it for exactly that reason.
     """
     lo, hi = COLLECTION_START, until
-    faults = [o for o in outages if not o.planned]
-    interrupted = sum(o.customers for o in faults if o.start and o.start >= lo)
+    faults = [outage for outage in outages if not outage.planned]
+    interrupted = sum(outage.customers for outage in faults if outage.start and outage.start >= lo)
     if not interrupted:
         return None
-    return sum(o.customer_minutes(lo, hi) for o in faults) / interrupted
+    return sum(outage.customer_minutes(lo, hi) for outage in faults) / interrupted
 
 
 def national_cml(outages, until, ym=None, annualised=True):
@@ -1160,7 +1188,7 @@ def national_cml(outages, until, ym=None, annualised=True):
         lo, hi = observed_window(ym, until)
     else:
         lo, hi = COLLECTION_START, until
-    total = sum(o.customer_minutes(lo, hi) for o in outages if not o.planned)
+    total = sum(outage.customer_minutes(lo, hi) for outage in outages if not outage.planned)
     cml = total / NATIONAL_CUSTOMERS
     if not annualised:
         return cml
