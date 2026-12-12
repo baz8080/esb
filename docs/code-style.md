@@ -52,5 +52,7 @@ file as its own PR.
   CI runs it against the merge commit's first parent. Locally it compares
   against the newer of `main` and `origin/main`, and the edit hook runs it
   after every edit. It exits 1 on findings and 2 when it could not look.
+  CI skips a change that touches only Markdown, so an em dash in `notes/` is
+  caught by the edit hook alone.
   Old lines are left alone. A changed line counts as new, so renaming a name
   there means renaming every use of it.

@@ -70,6 +70,14 @@ class PythonNamesCase(unittest.TestCase):
             """)
         self.assertEqual(messages("a.py", source), [])
 
+    def test_a_counter_name_is_only_allowed_as_a_loop_variable(self):
+        source = "i = load()\n\n\ndef place(j):\n    return j\n"
+        self.assertEqual(len(messages("a.py", source)), 2)
+
+    def test_a_loop_counter_is_allowed(self):
+        source = "for i in range(3):\n    pass\n"
+        self.assertEqual(messages("a.py", source), [])
+
     def test_only_changed_lines_are_read(self):
         source = "n = 1\ncount = 2\n"
         self.assertEqual(messages("a.py", source, {2}), [])
@@ -94,6 +102,7 @@ class CommentsCase(unittest.TestCase):
             "# The first poll landed at 2026-07-31T21:02:11Z.",
             "# DAPR 2024 was issued September 2025",
             "# measured by Census area, not depot",
+            "# counted from September 3, 2026",
         ):
             with self.subTest(comment):
                 self.assertEqual(messages("a.py", comment + "\n"), [])
@@ -109,12 +118,14 @@ class ScriptCase(unittest.TestCase):
             function setMonth(m) {}
             rows.forEach(function (c, t) {
             items.map((r) => {
+            items.map(r => {
             """)
-        self.assertEqual(len(messages("site.html", source)), 5)
+        self.assertEqual(len(messages("site.html", source)), 6)
 
     def test_allows_one_line_callbacks_counters_and_strings(self):
         source = textwrap.dedent("""\
             var ids = rows.map((r) => r.id);
+            var names = rows.map(function (r) { return r.name; });
             for (var i = 0; i < n; i++) {}
             var label = "var x = function (y) {";
             """)

@@ -19,19 +19,25 @@ import tokenize
 from pathlib import Path
 
 CHECKED_SUFFIXES = (".py", ".html", ".js", ".css", ".sh", ".md")
-# Loop counters and the throwaway name are the only one-letter names allowed
-# outside a comprehension or a lambda.
-ALLOWED_SHORT = {"_", "i", "j"}
+# Outside a comprehension or a lambda, the throwaway name is the only one-letter
+# name allowed, and loop counters the only others.
+THROWAWAY = {"_"}
+COUNTERS = {"i", "j"}
+MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
 
 DATE = re.compile(
     r"\b20\d\d-\d\d-\d\d\b"
     r"|\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? \d{1,2},? 20\d\d\b"
 )
-PERSON = re.compile(r"@[A-Za-z][\w-]+|\b(by|per|asked|said|from|thanks to)\s+[A-Z][a-z]+\b")
+PERSON = re.compile(
+    rf"@[A-Za-z][\w-]+|\b(by|per|asked|said|from|thanks to)\s+(?!(?:{MONTHS})\b)[A-Z][a-z]+\b"
+)
 JS_ONE_LETTER = re.compile(
     r"\b(?:var|let|const)\s+([A-Za-z])\b"
-    r"|\bfunction\s*\w*\s*\(([^)]*)\)"
+    r"|\bfunction\s+\w+\s*\(([^)]*)\)"
+    r"|\bfunction\s*\(([^)]*)\)\s*\{\s*$"
     r"|\(([^()]*)\)\s*=>\s*\{\s*$"
+    r"|\b([A-Za-z])\s*=>\s*\{\s*$"
 )
 JS_STRING = re.compile(r"""(["'`])(?:\\.|(?!\1).)*\1""")
 
@@ -80,9 +86,21 @@ def changed_lines(diff_text):
 
 
 def branch_changes(base):
-    diff = git("diff", "-U0", "--no-color", "--no-ext-diff", base, "--", *_globs())
+    diff = git(
+        "-c",
+        "core.quotePath=false",
+        "diff",
+        "-U0",
+        "--no-color",
+        "--no-ext-diff",
+        base,
+        "--",
+        *_globs(),
+    )
     changed = changed_lines(diff)
-    untracked = git("ls-files", "--others", "--exclude-standard", "--", *_globs())
+    untracked = git(
+        "-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard", "--", *_globs()
+    )
     for path in untracked.splitlines():
         line_count = len(Path(path).read_text(errors="replace").splitlines())
         changed[path] = set(range(1, line_count + 1))
@@ -94,13 +112,15 @@ def _globs():
 
 
 def python_findings(source, lines):
+    """A file that does not parse is a finding wherever the error is."""
     try:
         tree = ast.parse(source)
     except SyntaxError as error:
         return [(error.lineno or 1, f"does not parse: {error.msg}")]
     findings = []
     for node, name, kind in _python_names(tree):
-        if node.lineno in lines and len(name) == 1 and name not in ALLOWED_SHORT:
+        allowed = THROWAWAY | (COUNTERS if kind == "loop variable" else set())
+        if node.lineno in lines and len(name) == 1 and name not in allowed:
             findings.append((node.lineno, f"one-letter {kind} `{name}`: name what it is"))
     findings += _comment_findings(_python_comments(source), lines)
     return findings
@@ -160,11 +180,11 @@ def script_findings(source, lines):
         if comment:
             comments.append((number, comment))
         for match in JS_ONE_LETTER.finditer(code):
-            declared = match[1] or ""
-            parameters = (match[2] or match[3] or "").split(",")
+            declared = match[1] or match[5]
+            parameters = (match[2] or match[3] or match[4] or "").split(",")
             short = [declared] if declared else [part.strip() for part in parameters]
             for name in short:
-                if len(name) == 1 and name.isalpha() and name not in ALLOWED_SHORT:
+                if len(name) == 1 and name.isalpha() and name not in THROWAWAY | COUNTERS:
                     findings.append((number, f"one-letter name `{name}`: name what it is"))
     return findings + _comment_findings(comments, lines)
 
