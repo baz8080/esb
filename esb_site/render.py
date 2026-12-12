@@ -132,19 +132,9 @@ def _approx(value):
     return int(statusui.half_up(value / step)) * step
 
 
-def build(outages, sa_index, now, until):
-    """Assemble every value the templates need, and nothing they do not.
-
-    `now` fixes only what is still in the future; `until` is where the collected
-    data stops, and every measured window ends there.
-    """
-    months = model.month_list(model.COLLECTION_START, now)
-
-    by_county = defaultdict(list)
-    for outage in outages:
-        by_county[outage.county].append(outage)
-
-    stats, national = {}, {}
+def _county_stats(sa_index, months, by_county, now, until):
+    """{county: {ym: row}}, each row in the order site.html and county.html index it."""
+    stats = {}
     for county in sa_index.counties:
         rows = by_county.get(county, [])
         per_month = {}
@@ -166,7 +156,12 @@ def build(outages, sa_index, now, until):
                 month_stats["estimates"],
             ]
         stats[county] = per_month
+    return stats
 
+
+def _national_stats(months, until, outages):
+    """{ym: row} for the whole country, judged by the same gates as a county."""
+    national = {}
     for ym in months:
         lo, hi = model.observed_window(ym, until)
         live = [
@@ -195,7 +190,10 @@ def build(outages, sa_index, now, until):
             None if est_kept is None else round(est_kept, 1),
             estimates,
         ]
+    return national
 
+
+def _search_index(outages):
     # Names a reader might type, grouped by county so the county name is stored
     # once instead of beside every place in it. This is the only part of the
     # payload that grows with the number of distinct place names rather than
@@ -228,6 +226,26 @@ def build(outages, sa_index, now, until):
         ]
 
     search = {c: entries(c, names) for c, names in sorted(search.items())}
+    return search
+
+
+def build(outages, sa_index, now, until):
+    """Assemble every value the templates need, and nothing they do not.
+
+    `now` fixes only what is still in the future; `until` is where the collected
+    data stops, and every measured window ends there.
+    """
+    months = model.month_list(model.COLLECTION_START, now)
+
+    by_county = defaultdict(list)
+    for outage in outages:
+        by_county[outage.county].append(outage)
+
+    stats = _county_stats(sa_index, months, by_county, now, until)
+
+    national = _national_stats(months, until, outages)
+
+    search = _search_index(outages)
 
     storms = model.storm_days(outages)
     # ESB's figures leave storm days out, so the paragraph that argues with them does too
