@@ -1645,7 +1645,7 @@ class TestDublinDisplay(SiteModelCase):
         self.assertIn("<time>24 Aug, 15:15</time>", line)
 
     def test_a_fault_spot_of_one_customer_is_singular(self):
-        card = render._spots_html([("Skerries Road", 2, 1)], "31 July 2026")
+        card = render._spots_html([render.Spot("Skerries Road", 2, 1)], "31 July 2026")
         self.assertIn("up to 1 customer<", card)
 
     def test_one_customer_still_off_is_singular(self):
