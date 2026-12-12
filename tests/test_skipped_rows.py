@@ -73,7 +73,7 @@ class SkippedRowsCase(AreaSiteCase):
     def test_a_search_draws_every_section_because_a_drawn_one_keeps_its_height(self):
         page = self.page("areas.html")
         self.assertIn(".searching section { content-visibility: visible; }", page)
-        self.assertIn('document.body.classList.toggle("searching", !!s);', page)
+        self.assertIn('document.body.classList.toggle("searching", !!query);', page)
 
     def test_nothing_skips_where_the_clip_margin_is_not_honoured(self):
         gate = "@supports (overflow-clip-margin: 6px)"

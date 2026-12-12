@@ -12,7 +12,8 @@ carries the comment and punctuation rules. This page carries the rest.
    `log_file`, not `fh`. The exceptions are pairs whose meaning is the pair
    (`lo, hi`), names everyone reads the same way (`db`, `id`, `ts`), and `ym`,
    the `"2026-08"` month key that the model, the payload and the site's
-   script all share.
+   script all share. In `site.html`, `D` is the payload, and `notes/` and
+   `CLAUDE.md` refer to it by that name (`D.nodata`).
 2. **One name, one job.** Look for a helper before writing one:
    - UTC record timestamps: `model.parse_utc` and `model.fmt_utc`
    - Dublin wall clock: `model.local`, `model.midnight` and `render._local`
