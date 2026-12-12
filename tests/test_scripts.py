@@ -69,7 +69,10 @@ class BackupTestCase(unittest.TestCase):
 
     def backup(self, **env):
         return subprocess.run(
-            ["sh", str(BACKUP)], env={**self.env, **env}, capture_output=True, text=True,
+            ["sh", str(BACKUP)],
+            env={**self.env, **env},
+            capture_output=True,
+            text=True,
             timeout=60,
         )
 
@@ -119,8 +122,11 @@ class TestBackup(BackupTestCase):
         with poll_lock(self.data) as acquired:
             self.assertTrue(acquired)
             proc = subprocess.Popen(
-                ["sh", str(BACKUP)], env=self.env, stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE, text=True,
+                ["sh", str(BACKUP)],
+                env=self.env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
             )
             time.sleep(2)
             waiting, pushed_early = proc.poll() is None, self.pushed()
@@ -141,8 +147,11 @@ class TestBackup(BackupTestCase):
         before = fetched.stat().st_mtime_ns
         with poll_lock(self.data):
             proc = subprocess.Popen(
-                ["sh", str(BACKUP)], env=self.env, stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE, text=True,
+                ["sh", str(BACKUP)],
+                env=self.env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
             )
             deadline = time.monotonic() + 30
             while fetched.stat().st_mtime_ns == before:
@@ -196,8 +205,12 @@ class TestBackup(BackupTestCase):
     def test_the_unit_s_timeout_is_announced(self):
         with poll_lock(self.data):
             proc = subprocess.Popen(
-                ["sh", str(BACKUP)], env=self.env, stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE, text=True, start_new_session=True,
+                ["sh", str(BACKUP)],
+                env=self.env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                start_new_session=True,
             )
             time.sleep(1)
             # systemd signals the unit's whole control group.
@@ -216,6 +229,7 @@ class TestBackup(BackupTestCase):
         self.assertEqual(self.backup().returncode, 0)
         with poll_lock(self.data) as acquired:
             self.assertTrue(acquired)
+
 
 class TestBackupUnit(unittest.TestCase):
     unit = (REPO / "scripts" / "systemd" / "esb-backup.service").read_text()
@@ -279,11 +293,17 @@ class TestWrapper(unittest.TestCase):
             "ESB_API_KEY": "secret-key",
         }
         record = self.bin / "record"
-        env = {**os.environ, **secrets, "RECORD": str(record),
-               "PATH": f"{self.bin}:{os.environ['PATH']}"}
+        env = {
+            **os.environ,
+            **secrets,
+            "RECORD": str(record),
+            "PATH": f"{self.bin}:{os.environ['PATH']}",
+        }
         subprocess.run(
             ["sh", str(REPO / "scripts" / "esb-wrapper.sh"), "stats"],
-            env=env, check=True, timeout=30,
+            env=env,
+            check=True,
+            timeout=30,
         )
         argv = Path(f"{record}.argv").read_text()
         self.assertNotIn("secret", argv)
@@ -293,7 +313,6 @@ class TestWrapper(unittest.TestCase):
         for name, value in secrets.items():
             self.assertIn(name, preserved)
             self.assertIn(f"{name}={value}", passed)
-
 
 
 class TestSetupDocs(unittest.TestCase):

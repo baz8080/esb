@@ -35,9 +35,7 @@ class CountyPageCase(SiteModelCase):
         data, by_county, months, _ = render.build(outages, index, now, self.until)
         by_month = render.shard(by_county.get(county, []), months, self.until)
         self.months = months
-        return render.county_page(
-            county, data, by_month, months, self.until, index.counties
-        )
+        return render.county_page(county, data, by_month, months, self.until, index.counties)
 
     def column(self, page, month, heading):
         """One cell of the month table, found by its heading rather than its
@@ -71,8 +69,12 @@ class TestTheSubjectIsACounty(CountyPageCase):
         """A search snippet that describes one month describes the wrong thing."""
         self.observe(detail("1"), datetime(2026, 8, 10, 10, 0, tzinfo=UTC))
         self.observe(
-            detail("2", outageType="Planned", startTime="02/09/2026 09:00",
-                   estRestoreTime="02/09/2026 17:00"),
+            detail(
+                "2",
+                outageType="Planned",
+                startTime="02/09/2026 09:00",
+                estRestoreTime="02/09/2026 17:00",
+            ),
             datetime(2026, 9, 2, 10, 0, tzinfo=UTC),
         )
         self.poll(datetime(2026, 9, 3, 0, 0, tzinfo=UTC), n_listed=2)
@@ -87,8 +89,12 @@ class TestTheMonthBoundary(CountyPageCase):
         keeps the app's row count matching its tiles. Flattening one for the
         page without folding those back would print the same fault twice."""
         self.observe(
-            detail("1", startTime="31/08/2026 22:00", estRestoreTime="01/09/2026 02:00",
-                   restoreTime="01/09/2026 02:00"),
+            detail(
+                "1",
+                startTime="31/08/2026 22:00",
+                estRestoreTime="01/09/2026 02:00",
+                restoreTime="01/09/2026 02:00",
+            ),
             datetime(2026, 9, 1, 3, 0, tzinfo=UTC),
         )
         self.poll(datetime(2026, 9, 2, 0, 0, tzinfo=UTC), n_listed=1)
@@ -99,9 +105,7 @@ class TestTheMonthBoundary(CountyPageCase):
         listings = sum(len(v) for v in by_month.values())
         self.assertEqual(listings, 2, "the fixture must actually straddle the boundary")
 
-        page = render.county_page(
-            "Dublin", data, by_month, months, self.until, index.counties
-        )
+        page = render.county_page("Dublin", data, by_month, months, self.until, index.counties)
         self.assertEqual(page.count('<div class="case" id="o1"'), 1)
 
     def test_cases_are_ordered_by_when_they_began(self):
@@ -109,13 +113,23 @@ class TestTheMonthBoundary(CountyPageCase):
         a boundary spanner is filed under the later month but began in the
         earlier one, and it belongs where its start puts it."""
         self.observe(
-            detail("old", startTime="31/08/2026 22:00", estRestoreTime="01/09/2026 02:00",
-                   restoreTime="01/09/2026 02:00", location="Spanner"),
+            detail(
+                "old",
+                startTime="31/08/2026 22:00",
+                estRestoreTime="01/09/2026 02:00",
+                restoreTime="01/09/2026 02:00",
+                location="Spanner",
+            ),
             datetime(2026, 9, 1, 3, 0, tzinfo=UTC),
         )
         self.observe(
-            detail("new", startTime="05/09/2026 09:00", estRestoreTime="05/09/2026 11:00",
-                   restoreTime="05/09/2026 11:00", location="Later"),
+            detail(
+                "new",
+                startTime="05/09/2026 09:00",
+                estRestoreTime="05/09/2026 11:00",
+                restoreTime="05/09/2026 11:00",
+                location="Later",
+            ),
             datetime(2026, 9, 5, 12, 0, tzinfo=UTC),
         )
         self.poll(datetime(2026, 9, 6, 0, 0, tzinfo=UTC), n_listed=2)
@@ -163,9 +177,7 @@ class TestTheMonthTable(CountyPageCase):
     def test_every_band_the_model_grades_has_wording(self):
         """The wording is what a chip's title says, so a band with none is a
         letter a reader meets with no way to find out what it means."""
-        self.assertEqual(
-            list(render.GRADES), [letter for letter, _ in model.GRADE_BANDS] + ["F"]
-        )
+        self.assertEqual(list(render.GRADES), [letter for letter, _ in model.GRADE_BANDS] + ["F"])
 
     def test_every_month_gets_a_row_newest_first(self):
         rows = re.findall(r'<th scope="row">([A-Z][a-z]+ \d{4})', self.page)
@@ -193,12 +205,15 @@ class TestTheCompensationColumn(CountyPageCase):
 
     def test_a_fault_past_24_hours_is_counted_in_its_month(self):
         self.observe(
-            detail("1", outageType="Restored", startTime="09/08/2026 08:00",
-                   restoreTime="10/08/2026 09:00"),
+            detail(
+                "1",
+                outageType="Restored",
+                startTime="09/08/2026 08:00",
+                restoreTime="10/08/2026 09:00",
+            ),
             datetime(2026, 8, 10, 9, 30, tzinfo=UTC),
         )
-        self.observe(detail("2", location="Drumcondra"),
-                     datetime(2026, 8, 12, 9, 30, tzinfo=UTC))
+        self.observe(detail("2", location="Drumcondra"), datetime(2026, 8, 12, 9, 30, tzinfo=UTC))
         self.poll(datetime(2026, 9, 10, 0, 0, tzinfo=UTC), n_listed=1)
         page = self.render_county()
         self.assertEqual(self.column(page, "August 2026", "Over 24 h"), "1")
@@ -210,8 +225,7 @@ class TestTheCompensationColumn(CountyPageCase):
         column; the hover names the charter, the way "Minutes lost" does."""
         self.observe(detail("1"), datetime(2026, 8, 10, 10, 0, tzinfo=UTC))
         self.poll(datetime(2026, 9, 1, 0, 0, tzinfo=UTC), n_listed=1)
-        head = re.search(r'<th scope="col" title="([^"]*)">Over 24 h</th>',
-                         self.render_county())
+        head = re.search(r'<th scope="col" title="([^"]*)">Over 24 h</th>', self.render_county())
         self.assertIn("compensation", head.group(1))
 
 
@@ -221,10 +235,15 @@ class TestTheEstimateColumn(CountyPageCase):
     def restored(self, i, restore):
         # distinct places and starts, or the merge folds them into one event
         self.observe(
-            detail(str(i), outageType="Restored", location=f"Place{i}",
-                   point={"c": f"53.3{i}858,-6.27098"},
-                   startTime=f"1{i}/08/2026 09:00", estRestoreTime=f"1{i}/08/2026 13:00",
-                   restoreTime=f"1{i}/08/2026 {restore}"),
+            detail(
+                str(i),
+                outageType="Restored",
+                location=f"Place{i}",
+                point={"c": f"53.3{i}858,-6.27098"},
+                startTime=f"1{i}/08/2026 09:00",
+                estRestoreTime=f"1{i}/08/2026 13:00",
+                restoreTime=f"1{i}/08/2026 {restore}",
+            ),
             datetime(2026, 8, 10 + i, 14, 0, tzinfo=UTC),
         )
 
@@ -247,8 +266,9 @@ class TestTheEstimateColumn(CountyPageCase):
     def test_the_heading_says_what_counts(self):
         self.observe(detail("1"), datetime(2026, 8, 10, 10, 0, tzinfo=UTC))
         self.poll(datetime(2026, 9, 1, 0, 0, tzinfo=UTC), n_listed=1)
-        head = re.search(r'<th scope="col" title="([^"]*)">Restored by first estimate</th>',
-                         self.render_county())
+        head = re.search(
+            r'<th scope="col" title="([^"]*)">Restored by first estimate</th>', self.render_county()
+        )
         self.assertIn("no later than five minutes after", head.group(1))
         self.assertIn("Blank under five", head.group(1))
 
@@ -258,8 +278,13 @@ class TestWhereFaultsKeepHappening(CountyPageCase):
 
     def fault(self, i, location, **over):
         self.observe(
-            detail(str(i), location=location, point={"c": f"53.3{i % 10}858,-6.27098"},
-                   startTime=f"{1 + i:02d}/08/2026 09:00", **over),
+            detail(
+                str(i),
+                location=location,
+                point={"c": f"53.3{i % 10}858,-6.27098"},
+                startTime=f"{1 + i:02d}/08/2026 09:00",
+                **over,
+            ),
             datetime(2026, 8, 1 + i, 10, 0, tzinfo=UTC),
         )
 
@@ -292,16 +317,21 @@ class TestWhereFaultsKeepHappening(CountyPageCase):
         outages, _, index = self.load()
         data, by_county, months, _ = render.build(outages, index, SEPT, self.until)
         page = render.county_page(
-            "Dublin", data, render.shard(by_county["Dublin"], months, self.until),
-            months, self.until, index.counties, spots=render.fault_spots(outages),
+            "Dublin",
+            data,
+            render.shard(by_county["Dublin"], months, self.until),
+            months,
+            self.until,
+            index.counties,
+            spots=render.fault_spots(outages),
         )
-        card = re.search(r'<h2>Where faults keep happening.*?</ul>', page, re.S).group(0)
+        card = re.search(r"<h2>Where faults keep happening.*?</ul>", page, re.S).group(0)
         self.assertIn("<li>Glasnevin<span", card)
         self.assertIn("2 faults", card)
         self.assertNotIn("<a ", card)
 
     def test_esbs_bare_county_name_and_a_missing_name_are_not_spots(self):
-        """"Dublin" is ESB's string for a fault out in the country, and an
+        """ "Dublin" is ESB's string for a fault out in the country, and an
         empty location falls back to the Census area for display; ranking
         either would put an area under a heading that says these are not
         areas."""
@@ -320,8 +350,13 @@ class TestWhereFaultsKeepHappening(CountyPageCase):
         self.fault(0, "Glasnevin")
         self.fault(1, "Glasnevin")
         self.observe(
-            detail("9", location="Glasnevin", outageType="Restored",
-                   startTime="31/07/2026 09:00", restoreTime="31/07/2026 12:00"),
+            detail(
+                "9",
+                location="Glasnevin",
+                outageType="Restored",
+                startTime="31/07/2026 09:00",
+                restoreTime="31/07/2026 12:00",
+            ),
             datetime(2026, 7, 31, 21, 30, tzinfo=UTC),
         )
         self.poll(datetime(2026, 9, 1, tzinfo=UTC))
@@ -343,12 +378,16 @@ class TestTheCountyCsv(CountyPageCase):
     def test_one_row_per_merged_event_with_every_id(self):
         common = {"location": "Glasnevin", "startTime": "10/08/2026 10:00"}
         at = datetime(2026, 8, 10, 11, 45, tzinfo=UTC)
-        self.observe(detail("1", outageType="Restored", restoreTime="10/08/2026 11:00",
-                            **common), at)
-        self.observe(detail("2", outageType="Restored", restoreTime="10/08/2026 11:30",
-                            **common), at)
-        self.observe(detail("3", location="Marino", startTime="12/08/2026 09:00"),
-                     datetime(2026, 8, 12, 9, tzinfo=UTC))
+        self.observe(
+            detail("1", outageType="Restored", restoreTime="10/08/2026 11:00", **common), at
+        )
+        self.observe(
+            detail("2", outageType="Restored", restoreTime="10/08/2026 11:30", **common), at
+        )
+        self.observe(
+            detail("3", location="Marino", startTime="12/08/2026 09:00"),
+            datetime(2026, 8, 12, 9, tzinfo=UTC),
+        )
         self.poll(datetime(2026, 9, 1, tzinfo=UTC))
         outages, _, _ = self.load()
         rows = list(csv.DictReader(io.StringIO(render.county_csv(outages))))
@@ -360,9 +399,15 @@ class TestTheCountyCsv(CountyPageCase):
         self.assertEqual(tuple(rows[0]), render.CSV_COLUMNS)
 
     def test_a_location_that_reads_as_a_formula_is_published_as_text(self):
-        self.observe(detail("1", location='=HYPERLINK("http://x","Ballina")',
-                            outageType="Planned", plannedOutageReason=" @SUM(1)"),
-                     datetime(2026, 8, 10, 10, 0, tzinfo=UTC))
+        self.observe(
+            detail(
+                "1",
+                location='=HYPERLINK("http://x","Ballina")',
+                outageType="Planned",
+                plannedOutageReason=" @SUM(1)",
+            ),
+            datetime(2026, 8, 10, 10, 0, tzinfo=UTC),
+        )
         outages, _, _ = self.load(datetime(2026, 8, 20, tzinfo=UTC))
         row = next(csv.DictReader(io.StringIO(render.county_csv(outages))))
         self.assertEqual(row["location"], '\'=HYPERLINK("http://x","Ballina")')
@@ -401,9 +446,7 @@ class TestAnUngradedMonthSaysWhy(CountyPageCase):
         self.observe(detail("1"), datetime(2026, 8, 10, 10, 0, tzinfo=UTC))
         self.poll(datetime(2026, 9, 2, 20, 0, tzinfo=UTC), n_listed=1)
         page = self.render_county(now=datetime(2026, 9, 2, 20, 0, tzinfo=UTC))
-        self.assertIn(
-            '<div class="ungraded">September 2026 is too new to grade.', page
-        )
+        self.assertIn('<div class="ungraded">September 2026 is too new to grade.', page)
         self.assertIn("September 2026 is too new to grade", self.text_of(page))
 
     def test_a_month_that_can_never_reach_five_days_promises_no_date(self):
@@ -456,8 +499,7 @@ class TestAnUngradedMonthSaysWhy(CountyPageCase):
         self.poll(datetime(2026, 9, 10, 0, 0, tzinfo=UTC), n_listed=1)
         page = self.render_county()
         self.assertIn(
-            '<div class="ungraded">Too few faults in September 2026 to grade '
-            "fairly.</div>",
+            '<div class="ungraded">Too few faults in September 2026 to grade fairly.</div>',
             page,
         )
 
@@ -492,14 +534,13 @@ class TestAnUngradedMonthSaysWhy(CountyPageCase):
             # the JS assembles the sentence around monthLabelLong(ym) and, for
             # the day gate, the date out of D.daygate, so only the fixed parts
             # between them are the same string in both halves
-            fixed = re.split(
-                rf"\d+ [A-Z][a-z]+|{re.escape(render.month_label(ym))}", said
-            )
+            fixed = re.split(rf"\d+ [A-Z][a-z]+|{re.escape(render.month_label(ym))}", said)
             # quoted, so a fragment that survives only inside some other JS
             # string does not stand in for the literal that has to be there
             for part in filter(None, fixed):
                 self.assertIn(
-                    f'"{part}"', app,
+                    f'"{part}"',
+                    app,
                     f"site.html has drifted from ungraded_reason: {said}",
                 )
         self.assertEqual(len(seen), len(gates), "a gate produced no sentence of its own")
@@ -514,8 +555,8 @@ class TestAnUngradedMonthSaysWhy(CountyPageCase):
         self.observe(detail("1"), datetime(2026, 8, 10, 10, 0, tzinfo=UTC))
         self.poll(datetime(2026, 9, 10, 0, 0, tzinfo=UTC), n_listed=1)
         page = self.render_county()
-        table = page[page.index("Month by month"):]
-        note = table[table.index("</table>"):]
+        table = page[page.index("Month by month") :]
+        note = table[table.index("</table>") :]
         self.assertIn("Only part of July 2026 was watched", note)
         self.assertIn("Too few faults in August 2026", note)
         # said once: the chip at the top of the page already carries September
@@ -556,9 +597,18 @@ class TestTheHistoryListing(unittest.TestCase):
         return {
             "2026-08": [
                 [
-                    f"o{i}", "Somewhere", 0, 10,
-                    f"2026-08-{1 + i % 28:02d}T09:00", f"2026-08-{1 + i % 28:02d}T11:00",
-                    "restored", "", [], [], None, 0,
+                    f"o{i}",
+                    "Somewhere",
+                    0,
+                    10,
+                    f"2026-08-{1 + i % 28:02d}T09:00",
+                    f"2026-08-{1 + i % 28:02d}T11:00",
+                    "restored",
+                    "",
+                    [],
+                    [],
+                    None,
+                    0,
                 ]
                 for i in range(n)
             ]
@@ -568,9 +618,7 @@ class TestTheHistoryListing(unittest.TestCase):
         index = model.SmallAreaIndex.load()
         now = datetime(2026, 8, 31, tzinfo=UTC)
         data, _, months, _ = render.build([], index, now, now)
-        return render.county_page(
-            "Dublin", data, self.shard_of(n), months, now, index.counties
-        )
+        return render.county_page("Dublin", data, self.shard_of(n), months, now, index.counties)
 
     def test_a_short_county_shows_everything_and_says_nothing_about_more(self):
         page = self.page_for(3)

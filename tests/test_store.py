@@ -29,9 +29,7 @@ class StoreTestCase(unittest.TestCase):
                 "SELECT * FROM outage_change WHERE outage_id = ? ORDER BY id",
                 (outage_id,),
             ).fetchall()
-        return self.store.conn.execute(
-            "SELECT * FROM outage_change ORDER BY id"
-        ).fetchall()
+        return self.store.conn.execute("SELECT * FROM outage_change ORDER BY id").fetchall()
 
 
 class TestApplyList(StoreTestCase):
@@ -61,8 +59,10 @@ class TestApplyList(StoreTestCase):
         self.store.apply_list("2026-07-31T11:00:00Z", make_list(restored)["outageMessage"])
         rows = self.changes(fault["outageId"])
         self.assertEqual(len(rows), 1)
-        self.assertEqual((rows[0]["field"], rows[0]["old_value"], rows[0]["new_value"]),
-                         ("outage_type", "Fault", "Restored"))
+        self.assertEqual(
+            (rows[0]["field"], rows[0]["old_value"], rows[0]["new_value"]),
+            ("outage_type", "Fault", "Restored"),
+        )
 
     def test_type_change_unfinalises_a_frozen_outage(self):
         # Safety net for an outage that re-opens, or an ID that ESB recycles.

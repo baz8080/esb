@@ -36,30 +36,44 @@ class TestRebuild(unittest.TestCase):
         fault, planned, restored = detail("fault"), detail("planned"), detail("restored")
 
         # Run 1: a live fault and a planned outage.
-        self.poll(FakeClient(
-            list_body=make_list(fault, planned),
-            details={fault["outageId"]: fault, planned["outageId"]: planned},
-        ))
+        self.poll(
+            FakeClient(
+                list_body=make_list(fault, planned),
+                details={fault["outageId"]: fault, planned["outageId"]: planned},
+            )
+        )
 
         # Run 2: the fault's estimate slips, and a new outage appears that is
         # purged before we can fetch its detail.
-        revised = dict(fault, estRestoreTime="31/07/2026 23:45",
-                       statusMessage="Crews are on site.")
-        self.poll(FakeClient(
-            list_body=make_list(revised, planned, restored,
-                                extra=[{"i": "9999999", "t": "Fault",
-                                        "p": {"c": "53.0,-7.0"}}]),
-            details={revised["outageId"]: revised, planned["outageId"]: planned,
-                     restored["outageId"]: restored},
-        ))
+        revised = dict(fault, estRestoreTime="31/07/2026 23:45", statusMessage="Crews are on site.")
+        self.poll(
+            FakeClient(
+                list_body=make_list(
+                    revised,
+                    planned,
+                    restored,
+                    extra=[{"i": "9999999", "t": "Fault", "p": {"c": "53.0,-7.0"}}],
+                ),
+                details={
+                    revised["outageId"]: revised,
+                    planned["outageId"]: planned,
+                    restored["outageId"]: restored,
+                },
+            )
+        )
 
         # Run 3: the fault is restored and becomes immutable.
         done = dict(revised, outageType="Restored", restoreTime="31/07/2026 23:30")
-        self.poll(FakeClient(
-            list_body=make_list(done, planned, restored),
-            details={done["outageId"]: done, planned["outageId"]: planned,
-                     restored["outageId"]: restored},
-        ))
+        self.poll(
+            FakeClient(
+                list_body=make_list(done, planned, restored),
+                details={
+                    done["outageId"]: done,
+                    planned["outageId"]: planned,
+                    restored["outageId"]: restored,
+                },
+            )
+        )
 
     def test_rebuild_reproduces_the_database_exactly(self):
         self.run_a_realistic_history()
@@ -101,15 +115,11 @@ class TestRebuild(unittest.TestCase):
         self.run_a_realistic_history()
         with Store(self.data_dir) as st:
             fields_before = [
-                r["field"] for r in st.conn.execute(
-                    "SELECT field FROM outage_change ORDER BY id"
-                )
+                r["field"] for r in st.conn.execute("SELECT field FROM outage_change ORDER BY id")
             ]
             st.rebuild()
             fields_after = [
-                r["field"] for r in st.conn.execute(
-                    "SELECT field FROM outage_change ORDER BY id"
-                )
+                r["field"] for r in st.conn.execute("SELECT field FROM outage_change ORDER BY id")
             ]
         self.assertIn("est_restore_time_utc", fields_before)
         self.assertEqual(fields_before, fields_after)
@@ -127,15 +137,32 @@ class TestRebuild(unittest.TestCase):
         def write(run_id, started_at, outage_type):
             body = dict(fault, outageType=outage_type)
             with (raw / "runs-2026-07.jsonl").open("a") as fh:
-                fh.write(json.dumps({
-                    "run_id": run_id, "started_at": started_at,
-                    "list_status": 200, "list_body": make_list(body),
-                }, sort_keys=True) + "\n")
+                fh.write(
+                    json.dumps(
+                        {
+                            "run_id": run_id,
+                            "started_at": started_at,
+                            "list_status": 200,
+                            "list_body": make_list(body),
+                        },
+                        sort_keys=True,
+                    )
+                    + "\n"
+                )
             with (raw / "observations-2026-07.jsonl").open("a") as fh:
-                fh.write(json.dumps({
-                    "run_id": run_id, "observed_at": started_at,
-                    "outage_id": body["outageId"], "http_status": 200, "body": body,
-                }, sort_keys=True) + "\n")
+                fh.write(
+                    json.dumps(
+                        {
+                            "run_id": run_id,
+                            "observed_at": started_at,
+                            "outage_id": body["outageId"],
+                            "http_status": 200,
+                            "body": body,
+                        },
+                        sort_keys=True,
+                    )
+                    + "\n"
+                )
 
         raw.mkdir(parents=True, exist_ok=True)
         # Host A's runs appended first, then host B's - interleaved in time.
@@ -161,15 +188,32 @@ class TestRebuild(unittest.TestCase):
         def write(run_id, at, body, with_run=True):
             if with_run:
                 with (raw / "runs-2026-07.jsonl").open("a") as fh:
-                    fh.write(json.dumps({
-                        "run_id": run_id, "started_at": at,
-                        "list_status": 200, "list_body": make_list(body),
-                    }, sort_keys=True) + "\n")
+                    fh.write(
+                        json.dumps(
+                            {
+                                "run_id": run_id,
+                                "started_at": at,
+                                "list_status": 200,
+                                "list_body": make_list(body),
+                            },
+                            sort_keys=True,
+                        )
+                        + "\n"
+                    )
             with (raw / "observations-2026-07.jsonl").open("a") as fh:
-                fh.write(json.dumps({
-                    "run_id": run_id, "observed_at": at,
-                    "outage_id": body["outageId"], "http_status": 200, "body": body,
-                }, sort_keys=True) + "\n")
+                fh.write(
+                    json.dumps(
+                        {
+                            "run_id": run_id,
+                            "observed_at": at,
+                            "outage_id": body["outageId"],
+                            "http_status": 200,
+                            "body": body,
+                        },
+                        sort_keys=True,
+                    )
+                    + "\n"
+                )
 
         # the earlier run's own line was lost, so its observation is orphaned;
         # the later run starting in the same second must still win
@@ -212,14 +256,16 @@ class TestRebuild(unittest.TestCase):
         self.run_a_realistic_history()
         with Store(self.data_dir) as st:
             before = [
-                dict(r) for r in st.conn.execute(
+                dict(r)
+                for r in st.conn.execute(
                     "SELECT run_id, n_listed, n_detail_fetched, n_detail_skipped"
                     " FROM run ORDER BY started_at_utc"
                 )
             ]
             st.rebuild()
             after = [
-                dict(r) for r in st.conn.execute(
+                dict(r)
+                for r in st.conn.execute(
                     "SELECT run_id, n_listed, n_detail_fetched, n_detail_skipped"
                     " FROM run ORDER BY started_at_utc"
                 )
@@ -232,8 +278,12 @@ class TestRebuild(unittest.TestCase):
         from esb_outages.poll import run_poll
         from tests.helpers import FakeClient
 
-        self.poll(FakeClient(list_body=make_list(detail("fault")),
-                             details={detail("fault")["outageId"]: detail("fault")}))
+        self.poll(
+            FakeClient(
+                list_body=make_list(detail("fault")),
+                details={detail("fault")["outageId"]: detail("fault")},
+            )
+        )
         quietly(run_poll, self.data_dir, client=FakeClient(list_error=AuthError("401")), delay_ms=0)
 
         with Store(self.data_dir) as st:
@@ -249,22 +299,34 @@ class TestRebuild(unittest.TestCase):
         self.run_a_realistic_history()
         many = [dict(detail("fault"), outageId=str(3000000 + i)) for i in range(4)]
         by_id = {d["outageId"]: d for d in many}
-        quietly(run_poll, self.data_dir, client=FakeClient(list_body=make_list(*many),
-                details=by_id), delay_ms=0, budget_s=0)
+        quietly(
+            run_poll,
+            self.data_dir,
+            client=FakeClient(list_body=make_list(*many), details=by_id),
+            delay_ms=0,
+            budget_s=0,
+        )
         more = [dict(detail("fault"), outageId=str(4000000 + i)) for i in range(4)]
-        self.poll(FakeClient(
-            list_body=make_list(*more),
-            details={d["outageId"]: d for d in more},
-            detail_errors={d["outageId"]: TransientError("503") for d in more[:3]},
-        ))
+        self.poll(
+            FakeClient(
+                list_body=make_list(*more),
+                details={d["outageId"]: d for d in more},
+                detail_errors={d["outageId"]: TransientError("503") for d in more[:3]},
+            )
+        )
         last = dict(detail("fault"), outageId="5000000")
-        self.poll(FakeClient(list_body=make_list(last), details={},
-                             detail_errors={"5000000": AuthError("401")}))
+        self.poll(
+            FakeClient(
+                list_body=make_list(last), details={}, detail_errors={"5000000": AuthError("401")}
+            )
+        )
         self.poll(FakeClient(list_error=AuthError("401")))
 
         def runs(st):
-            return [tuple(r) for r in st.conn.execute(
-                "SELECT * FROM run ORDER BY started_at_utc, run_id")]
+            return [
+                tuple(r)
+                for r in st.conn.execute("SELECT * FROM run ORDER BY started_at_utc, run_id")
+            ]
 
         with Store(self.data_dir) as st:
             before = runs(st)
@@ -332,6 +394,7 @@ class TestRebuild(unittest.TestCase):
         code = self.poll(FakeClient(list_body=listed, details={fault["outageId"]: None}))
         self.assertEqual(code, alert.EXIT_SCHEMA_DRIFT)
         self.assertEqual(self.poll(FakeClient(list_body=[])), alert.EXIT_SCHEMA_DRIFT)
+
         def runs(st):
             return [tuple(r) for r in st.conn.execute("SELECT * FROM run ORDER BY run_id")]
 
@@ -347,12 +410,20 @@ class TestRebuild(unittest.TestCase):
 
     def test_a_run_that_died_before_its_end_line_is_not_ok(self):
         with Store(self.data_dir) as st:
-            st.write_run_raw("2026-01-01T10:00:00Z-deadbeef", "2026-01-01T10:00:00Z",
-                             200, make_list(detail("fault")))
+            st.write_run_raw(
+                "2026-01-01T10:00:00Z-deadbeef",
+                "2026-01-01T10:00:00Z",
+                200,
+                make_list(detail("fault")),
+            )
         self.run_a_realistic_history()
         with Store(self.data_dir) as st:
-            st.write_run_raw("2099-01-01T10:00:00Z-5ca1ab1e", "2099-01-01T10:00:00Z",
-                             200, make_list(detail("fault")))
+            st.write_run_raw(
+                "2099-01-01T10:00:00Z-5ca1ab1e",
+                "2099-01-01T10:00:00Z",
+                200,
+                make_list(detail("fault")),
+            )
             st.rebuild()
             status = dict(st.conn.execute("SELECT run_id, status FROM run").fetchall())
         # the newest is a run a backup caught before it had ended
@@ -373,20 +444,33 @@ class TestRebuild(unittest.TestCase):
         self.run_a_realistic_history()
         with (self.data_dir / "raw" / "runs-2026-01.jsonl").open("a") as fh:
             # a second host still on the old code, merged in after this one's
-            fh.write(json.dumps({"run_id": "2099-01-01T10:00:00Z-01d01d01",
-                                 "started_at": "2099-01-01T10:00:00Z", "list_status": 200,
-                                 "list_body": make_list(detail("fault"))}, sort_keys=True))
+            fh.write(
+                json.dumps(
+                    {
+                        "run_id": "2099-01-01T10:00:00Z-01d01d01",
+                        "started_at": "2099-01-01T10:00:00Z",
+                        "list_status": 200,
+                        "list_body": make_list(detail("fault")),
+                    },
+                    sort_keys=True,
+                )
+            )
         with Store(self.data_dir) as st:
             st.rebuild()
-            status = st.conn.execute("SELECT status FROM run WHERE run_id LIKE '2099-01-01%'"
-                                     ).fetchone()[0]
+            status = st.conn.execute(
+                "SELECT status FROM run WHERE run_id LIKE '2099-01-01%'"
+            ).fetchone()[0]
         self.assertEqual(status, "ok")
 
     def test_a_run_whose_start_line_was_lost_keeps_its_end(self):
         from esb_outages import alert
 
-        self.poll(FakeClient(list_body=make_list(detail("fault")),
-                             details={detail("fault")["outageId"]: detail("fault")}))
+        self.poll(
+            FakeClient(
+                list_body=make_list(detail("fault")),
+                details={detail("fault")["outageId"]: detail("fault")},
+            )
+        )
         runs = next((self.data_dir / "raw").glob("runs-*.jsonl"))
         lines = runs.read_text().splitlines()
         runs.write_text("\n".join(line for line in lines if '"event": "end"' in line) + "\n")
@@ -400,9 +484,7 @@ class TestRebuild(unittest.TestCase):
 
     def test_rebuild_on_empty_data_dir_is_harmless(self):
         with Store(self.data_dir) as st:
-            self.assertEqual(
-                st.rebuild(), {"runs": 0, "observations": 0, "malformed": 0}
-            )
+            self.assertEqual(st.rebuild(), {"runs": 0, "observations": 0, "malformed": 0})
             self.assertEqual(st.snapshot(), [])
 
     def test_rebuild_reads_compacted_logs(self):
@@ -411,6 +493,7 @@ class TestRebuild(unittest.TestCase):
             before = st.snapshot()
         # Force every log into the compacted state, then rebuild from gzip only.
         import gzip
+
         for path in list((self.data_dir / "raw").glob("*.jsonl")):
             with path.open("rb") as src, gzip.open(str(path) + ".gz", "wb") as dst:
                 dst.write(src.read())

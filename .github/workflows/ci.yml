@@ -26,6 +26,9 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The style check reads the merge commit's first parent.
+          fetch-depth: 2
 
       - uses: astral-sh/setup-uv@v10.0.1
         with:
@@ -38,6 +41,12 @@ jobs:
 
       - name: Lint
         run: uv run ruff check
+
+      - name: Format
+        run: uv run ruff format --check
+
+      - name: Style on changed lines
+        run: python3 tools/style_check.py --base HEAD^1
 
   test:
     if: github.event.pull_request.draft != true

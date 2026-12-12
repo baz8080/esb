@@ -48,10 +48,24 @@ SPOTS = 10
 # none, and the end carries its source because the three are not equally
 # trustworthy.
 CSV_COLUMNS = (
-    "esb_ids", "county", "area", "location", "type", "planned_reason",
-    "customers", "start_utc", "end_utc", "end_source", "estimate_utc",
-    "first_estimate_utc", "ongoing", "customer_minutes", "repeat_leg",
-    "repeat_chain", "lat", "lon",
+    "esb_ids",
+    "county",
+    "area",
+    "location",
+    "type",
+    "planned_reason",
+    "customers",
+    "start_utc",
+    "end_utc",
+    "end_source",
+    "estimate_utc",
+    "first_estimate_utc",
+    "ongoing",
+    "customer_minutes",
+    "repeat_leg",
+    "repeat_chain",
+    "lat",
+    "lon",
 )
 
 # How far the data may lag the build before the page says so. Pushes land every
@@ -135,21 +149,21 @@ def build(outages, sa_index, now, until):
         rows = by_county.get(county, [])
         per_month = {}
         for ym in months:
-            s = model.county_month(
+            month_stats = model.county_month(
                 rows, county, sa_index.customers[county], ym, now, until
             )
             per_month[ym] = [
-                s["cells"],
-                s["grade"],
-                None if s["within"] is None else round(s["within"], 1),
+                month_stats["cells"],
+                month_stats["grade"],
+                None if month_stats["within"] is None else round(month_stats["within"], 1),
                 # a month's row on a month's clock; `cml` is the annual rate
-                round(s["cml_month"], 1),
-                s["faults"],
-                s["planned"],
-                s["customers_hit"],
-                s["over_compensation"],
-                None if s["est_kept"] is None else round(s["est_kept"], 1),
-                s["estimates"],
+                round(month_stats["cml_month"], 1),
+                month_stats["faults"],
+                month_stats["planned"],
+                month_stats["customers_hit"],
+                month_stats["over_compensation"],
+                None if month_stats["est_kept"] is None else round(month_stats["est_kept"], 1),
+                month_stats["estimates"],
             ]
         stats[county] = per_month
 
@@ -161,11 +175,7 @@ def build(outages, sa_index, now, until):
         # judge, and its elapsed time would score as a fast one.
         judged = [o for o in faults if lo <= o.start < hi and not o.ongoing]
         seen = sum(o.customers for o in judged)
-        within = sum(
-            o.customers
-            for o in judged
-            if o.minutes / 60.0 <= model.CHARTER_TARGET_HOURS
-        )
+        within = sum(o.customers for o in judged if o.minutes / 60.0 <= model.CHARTER_TARGET_HOURS)
         est_kept, estimates = model.estimate_share(judged)
         national[ym] = [
             round(model.national_cml(outages, until, ym, annualised=False), 1),
@@ -203,11 +213,7 @@ def build(outages, sa_index, now, until):
 
     def entries(county, names):
         p = paged.get(county, {})
-        return [
-            [n, p[n]] if n in p else n
-            for n in sorted(names)
-            if n != county or n in p
-        ]
+        return [[n, p[n]] if n in p else n for n in sorted(names) if n != county or n in p]
 
     search = {c: entries(c, names) for c, names in sorted(search.items())}
 
@@ -248,9 +254,7 @@ def build(outages, sa_index, now, until):
             "cml": round(model.national_cml(calm, until), 1),
             "caidi": round(model.national_caidi(calm, until) or 0),
             "esb_caidi": round(model.ESB_NATIONAL_CML / model.ESB_NATIONAL_CI),
-            "bias": round(
-                (model.national_ci(calm, until) / model.ESB_NATIONAL_CI - 1) * 100
-            ),
+            "bias": round((model.national_ci(calm, until) / model.ESB_NATIONAL_CI - 1) * 100),
         },
         "start": model.local(model.COLLECTION_START).strftime("%-d %B %Y"),
         "months": months,
@@ -282,9 +286,7 @@ def case_record(o):
         list(o.chain),
         [
             [kind, _short(when), customers]
-            for kind, when, customers in model.timeline(
-                o.start, o.end, o.end_src, o.segments
-            )
+            for kind, when, customers in model.timeline(o.start, o.end, o.end_src, o.segments)
         ],
         # Shipped only where the row shows it: beside a confirmed restore it
         # differs from, or on an outage still out.
@@ -323,15 +325,10 @@ def _vs_estimate(end, est):
     69% of restored faults beat the estimate and 25% miss it, which is worth
     more than the estimate's clock time. Inside five minutes it is noise.
     """
-    delta = (
-        datetime.fromisoformat(end) - datetime.fromisoformat(est)
-    ).total_seconds() / 60.0
+    delta = (datetime.fromisoformat(end) - datetime.fromisoformat(est)).total_seconds() / 60.0
     if abs(delta) < model.ESTIMATE_GRACE.total_seconds() / 60.0:
         return ""
-    return (
-        f"{_span_hm(abs(delta) / 60.0)} "
-        f"{'later' if delta > 0 else 'earlier'} than ESB estimated"
-    )
+    return f"{_span_hm(abs(delta) / 60.0)} {'later' if delta > 0 else 'earlier'} than ESB estimated"
 
 
 def _horizon(data):
@@ -418,8 +415,7 @@ def _case_html(k, horizon):
             # Anchored on the ESB outage id, so a single outage can be linked to.
             f'<div class="case" id="o{html.escape(k[0])}"><div class="top">',
             f'<span class="where">{html.escape(k[1])}</span>',
-            f'<span class="tag {"tag-p" if planned else "tag-f"}">'
-            f"{html.escape(tag)}</span></div>",
+            f'<span class="tag {"tag-p" if planned else "tag-f"}">{html.escape(tag)}</span></div>',
             f'<div class="sum">{" · ".join(bits)}</div>',
             _chain_html(chain),
             _updates_html(k[9], planned),
@@ -474,8 +470,7 @@ def _updates_html(rows, planned=False):
         return ""
     if len(rows) <= model.INLINE_UPDATES:
         body = "".join(
-            _update_line(r, i in (0, len(rows) - 1), planned)
-            for i, r in enumerate(rows)
+            _update_line(r, i in (0, len(rows) - 1), planned) for i, r in enumerate(rows)
         )
         return f'<ul class="tl">{body}</ul>'
     mid = rows[1:-1]
@@ -506,9 +501,7 @@ def _daygate(months, until):
 
     Absent means graded on days; "" means a month that can never reach five.
     """
-    gates = (
-        (ym, model.days_gate(ym, until)) for ym in months if model.month_watched(ym, until)
-    )
+    gates = ((ym, model.days_gate(ym, until)) for ym in months if model.month_watched(ym, until))
     return {
         ym: "" if when >= model.month_bounds(ym)[1] else f"{model.local(when):%-d %B}"
         for ym, when in gates
@@ -530,8 +523,7 @@ def ungraded_reason(ym, faults, until):
         if when >= model.month_bounds(ym)[1]:
             return f"Only part of {month_label(ym)} was watched, so it is not graded"
         return (
-            f"{month_label(ym)} is too new to grade. "
-            f"Grades appear from {model.local(when):%-d %B}"
+            f"{month_label(ym)} is too new to grade. Grades appear from {model.local(when):%-d %B}"
         )
     if faults < model.MIN_GRADED_FAULTS:
         return f"Too few faults in {month_label(ym)} to grade fairly"
@@ -561,7 +553,7 @@ def _grade_chip(grade, month=None, reason=None):
     )
     return (
         f'<span class="gradechip g-{grade or "none"}" title="{html.escape(title)}">'
-        f'{grade or "–"}</span>'
+        f"{grade or '–'}</span>"
     )
 
 
@@ -584,7 +576,7 @@ def _county_cases(by_month, months):
 
 
 def _month_watched(ym, until):
-    """"from 31 Jul" - the part of a month the collector actually saw.
+    """ "from 31 Jul" - the part of a month the collector actually saw.
 
     The same reason `partial_days` exists, one level up: the first and last
     months are short, and a row of zeros for three hours of July reads as a
@@ -636,7 +628,8 @@ def _county_months_html(county, data, months, until):
             rows.append(
                 f'<tr><th scope="row">{month_label(ym)}<span class="part">{watched}</span></th>'
                 f"<td>{_grade_chip(None, reason=ungraded_reason(ym, 0, until))}</td>"
-                + "<td>–</td>" * 7 + "</tr>"
+                + "<td>–</td>" * 7
+                + "</tr>"
             )
             continue
         rows.append(
@@ -644,8 +637,8 @@ def _county_months_html(county, data, months, until):
             + (f'<span class="part">{watched}</span>' if watched else "")
             + "</th>"
             f"<td>{_grade_chip(m[1], reason=_reason_for(m, ym, until))}</td>"
-            f'<td>{"–" if m[2] is None else f"{m[2]:g}%"}</td>'
-            f'<td>{"–" if m[8] is None else f"{m[8]:g}%"}</td>'
+            f"<td>{'–' if m[2] is None else f'{m[2]:g}%'}</td>"
+            f"<td>{'–' if m[8] is None else f'{m[8]:g}%'}</td>"
             f"<td>{m[4]:,}</td><td>{m[7]:,}</td><td>{m[5]:,}</td><td>{m[6]:,}</td>"
             f"<td>{m[3]:,.1f}</td></tr>"
         )
@@ -668,14 +661,12 @@ def _county_months_html(county, data, months, until):
         '<th scope="col">Customers hit</th>'
         '<th scope="col" title="Customer Minutes Lost: minutes off supply for '
         'the average customer that month, faults only">Minutes lost</th>'
-        f'</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
+        f"</tr></thead><tbody>{''.join(rows)}</tbody></table></div>"
         f"{_ungraded_note(county, data, months, until)}</div>"
     )
 
 
-def county_page(
-    county, data, by_month, months, until, all_counties, areas=(), spots=()
-):
+def county_page(county, data, by_month, months, until, all_counties, areas=(), spots=()):
     """The whole body of c/<slug>.html.
 
     Every month, not only the latest. The URL names a county, so what it
@@ -719,7 +710,7 @@ def county_page(
     if cases:
         body.append(
             f'<div class="card"><h2>Outage history <span class="n">'
-            f'· {len(cases):,} outage{"" if len(cases) == 1 else "s"}</span></h2>'
+            f"· {len(cases):,} outage{'' if len(cases) == 1 else 's'}</span></h2>"
             f'<p class="note"><a href="{slug(county)}.csv">This list as a CSV '
             "file</a>, one row per outage, times in UTC.</p>"
         )
@@ -733,15 +724,13 @@ def county_page(
     if areas:
         body.append(
             f'<div class="card"><h2>Areas with an outage <span class="n">'
-            f'· {len(areas):,} area{"" if len(areas) == 1 else "s"}</span></h2>'
+            f"· {len(areas):,} area{'' if len(areas) == 1 else 's'}</span></h2>"
             f'<ul class="areas">{_area_items(county, areas, "../")}</ul></div>'
         )
     body.append('<div class="card"><h2>Every county</h2><p class="nav">')
     body.append(
         " ".join(
-            f'<a href="{slug(c)}.html">{html.escape(c)}</a>'
-            for c in all_counties
-            if c != county
+            f'<a href="{slug(c)}.html">{html.escape(c)}</a>' for c in all_counties if c != county
         )
     )
     body.append("</p></div>")
@@ -812,15 +801,28 @@ def county_csv(outages):
     out = csv.writer(buf, lineterminator="\n")
     out.writerow(CSV_COLUMNS)
     for o in sorted(outages, key=lambda o: (o.start, int(o.id))):
-        out.writerow([
-            " ".join(o.ids), o.county, _cell(o.town), _cell(o.esb_location),
-            "planned" if o.planned else "fault", _cell(model.reason_label(o.reason)),
-            o.customers, model.fmt_utc(o.start), model.fmt_utc(o.end), o.end_src,
-            model.fmt_utc(o.est), model.fmt_utc(o.first_est), int(o.ongoing),
-            round(o.customer_minutes(o.start, o.end)),
-            o.chain[0] if o.chain else "", o.chain[1] if o.chain else "",
-            o.lat, o.lon,
-        ])
+        out.writerow(
+            [
+                " ".join(o.ids),
+                o.county,
+                _cell(o.town),
+                _cell(o.esb_location),
+                "planned" if o.planned else "fault",
+                _cell(model.reason_label(o.reason)),
+                o.customers,
+                model.fmt_utc(o.start),
+                model.fmt_utc(o.end),
+                o.end_src,
+                model.fmt_utc(o.est),
+                model.fmt_utc(o.first_est),
+                int(o.ongoing),
+                round(o.customer_minutes(o.start, o.end)),
+                o.chain[0] if o.chain else "",
+                o.chain[1] if o.chain else "",
+                o.lat,
+                o.lon,
+            ]
+        )
     return buf.getvalue()
 
 
@@ -842,9 +844,7 @@ def area_index(outages, sa_index):
     for (county, code), events in by_area.items():
         # id breaking ties so a rebuild is reproducible
         events.sort(key=lambda o: (o.start, o.id), reverse=True)
-        by_county[county].append(
-            (code, events[0].town, sa_index.town_pop[code], events)
-        )
+        by_county[county].append((code, events[0].town, sa_index.town_pop[code], events))
     return [
         (county, sorted(areas, key=lambda a: (a[1], a[0])))
         for county, areas in sorted(by_county.items())
@@ -880,9 +880,7 @@ def _area_items(county, areas, prefix="", county_fallback=False):
 
 def _areas_index_html(index):
     """The directory's body: a jump nav and one section per county."""
-    nav = " · ".join(
-        f'<a href="#c-{slug(c)}">{html.escape(c)}</a>' for c, _ in index
-    )
+    nav = " · ".join(f'<a href="#c-{slug(c)}">{html.escape(c)}</a>' for c, _ in index)
     sections = []
     for county, areas in index:
         # data-county is the bare name for the search: matching the heading
@@ -891,7 +889,7 @@ def _areas_index_html(index):
             f'<section id="c-{slug(county)}" data-county="{html.escape(county)}" '
             f'style="--n:{len(areas)}">'
             f"<h2>County {html.escape(county)} <span>· {len(areas)} "
-            f'area{"" if len(areas) == 1 else "s"} · '
+            f"area{'' if len(areas) == 1 else 's'} · "
             f'<a href="c/{slug(county)}.html">county page</a></span></h2>'
             f'<ul class="areas">{_area_items(county, areas, county_fallback=True)}'
             "</ul></section>"
@@ -952,14 +950,12 @@ def area_page(county, name, pop, events, nearby, data):
         for d, c, n in nearby
     )
     body = [
-        f'<a class="back" href="../../c/{slug(county)}.html">'
-        f"← County {html.escape(county)}</a>",
-        f"<div class=\"chead\"><h1>{html.escape(name)}</h1></div>",
-        f'<div class="sub">{pop:,} people · Census 2022 · '
-        f"County&nbsp;{html.escape(county)}</div>",
+        f'<a class="back" href="../../c/{slug(county)}.html">← County {html.escape(county)}</a>',
+        f'<div class="chead"><h1>{html.escape(name)}</h1></div>',
+        f'<div class="sub">{pop:,} people · Census 2022 · County&nbsp;{html.escape(county)}</div>',
         f'<div class="card"><h2>Every outage pinned near {html.escape(name)} '
         f'<span class="n">· {len(cases):,} outage'
-        f'{"" if len(cases) == 1 else "s"}</span></h2>',
+        f"{'' if len(cases) == 1 else 's'}</span></h2>",
         # the one thing this page must not overclaim
         '<p class="note">Outages are filed under the Census area nearest the '
         f"fault ESB reported. A cut that hit {html.escape(name)} may be listed "
@@ -1057,8 +1053,14 @@ def write(site_dir, outages, sa_index, now, until):
         )
         (site_dir / "c" / f"{slug(county)}.html").write_text(
             county_page(
-                county, data, by_month, months, until, sa_index.counties,
-                county_areas.get(county, ()), fault_spots(by_county.get(county, [])),
+                county,
+                data,
+                by_month,
+                months,
+                until,
+                sa_index.counties,
+                county_areas.get(county, ()),
+                fault_spots(by_county.get(county, [])),
             ),
             encoding="utf-8",
         )
@@ -1082,12 +1084,7 @@ def write(site_dir, outages, sa_index, now, until):
             area_paths.append(rel)
 
     lastmod = model.local(now).strftime("%Y-%m-%d")
-    paths = (
-        [""]
-        + [f"c/{slug(c)}.html" for c in sa_index.counties]
-        + ["areas.html"]
-        + area_paths
-    )
+    paths = [""] + [f"c/{slug(c)}.html" for c in sa_index.counties] + ["areas.html"] + area_paths
     (site_dir / "sitemap.xml").write_text(
         statusui.sitemap(BASE_URL, paths, lastmod), encoding="utf-8"
     )

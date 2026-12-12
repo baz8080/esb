@@ -35,14 +35,24 @@ class TestBeforeCollection(SiteModelCase):
     def test_an_outage_over_before_the_first_poll_is_counted_nowhere(self):
         # restored at 18:00 on 31 July and still in the feed at the first poll
         self.observe(
-            detail("1", location="Rathfarnham", outageType="Restored",
-                   startTime="31/07/2026 15:00", restoreTime="31/07/2026 18:00"),
+            detail(
+                "1",
+                location="Rathfarnham",
+                outageType="Restored",
+                startTime="31/07/2026 15:00",
+                restoreTime="31/07/2026 18:00",
+            ),
             datetime(2026, 7, 31, 21, 5, tzinfo=UTC),
         )
         # and a repeat at the same spot after it, which must not read as leg 2
         self.observe(
-            detail("2", location="Rathfarnham", outageType="Restored",
-                   startTime="31/07/2026 18:05", restoreTime="31/07/2026 23:00"),
+            detail(
+                "2",
+                location="Rathfarnham",
+                outageType="Restored",
+                startTime="31/07/2026 18:05",
+                restoreTime="31/07/2026 23:00",
+            ),
             datetime(2026, 7, 31, 21, 5, tzinfo=UTC),
         )
         now = datetime(2026, 8, 20, tzinfo=UTC)
@@ -52,8 +62,13 @@ class TestBeforeCollection(SiteModelCase):
         self.assertEqual(outages[0].chain, ())
         self.assertEqual([c for c, _ in render.area_index(outages, index)], ["Dublin"])
         self.assertEqual(
-            [len(events) for _, areas in render.area_index(outages, index)
-             for _, _, _, events in areas], [1])
+            [
+                len(events)
+                for _, areas in render.area_index(outages, index)
+                for _, _, _, events in areas
+            ],
+            [1],
+        )
 
 
 class TestWhichAreasGetOne(unittest.TestCase):
@@ -83,11 +98,7 @@ class TestWhichAreasGetOne(unittest.TestCase):
         self.assertEqual(sum(1 for c in codes if c.startswith("ed:")), 2808)
         # every ED is "Around somewhere", which is why none of them is a page
         self.assertTrue(
-            all(
-                n.startswith("Around ")
-                for c, (n, _) in codes.items()
-                if c.startswith("ed:")
-            )
+            all(n.startswith("Around ") for c, (n, _) in codes.items() if c.startswith("ed:"))
         )
 
     def test_the_path_is_unique_over_every_area_in_the_file(self):
@@ -106,9 +117,7 @@ class TestWhichAreasGetOne(unittest.TestCase):
         self.assertTrue(all(p.startswith("a/") and p.endswith(".html") for p in paths))
 
     def test_the_slug_folds_a_fada_rather_than_dropping_it(self):
-        self.assertEqual(
-            render.area_path("Dublin", "Dún Laoghaire"), "a/dublin/dun-laoghaire.html"
-        )
+        self.assertEqual(render.area_path("Dublin", "Dún Laoghaire"), "a/dublin/dun-laoghaire.html")
 
 
 class TestKmLabel(unittest.TestCase):

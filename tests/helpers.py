@@ -34,9 +34,7 @@ def detail(kind: str):
 
 def make_list(*details, extra=None):
     """Build a list response consistent with the given detail payloads."""
-    items = [
-        {"i": d["outageId"], "t": d["outageType"], "p": d["point"]} for d in details
-    ]
+    items = [{"i": d["outageId"], "t": d["outageType"], "p": d["point"]} for d in details]
     if extra:
         items.extend(extra)
     return {"outageMessage": items}
@@ -115,6 +113,12 @@ class FakeClient:
 __all__ = [
     "local_server",
     "stop_server",
-    "FIXTURES", "load", "detail", "make_list", "FakeClient",
-    "AuthError", "NotFound", "TransientError",
+    "FIXTURES",
+    "load",
+    "detail",
+    "make_list",
+    "FakeClient",
+    "AuthError",
+    "NotFound",
+    "TransientError",
 ]

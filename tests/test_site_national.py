@@ -42,9 +42,7 @@ class NationalCase(unittest.TestCase):
         # The clock is pinned so the assertions do not drift as the corpus grows
         # past them; it moves forward when the reference window is widened.
         cls.now = datetime(2026, 8, 17, 9, 0, tzinfo=UTC)
-        cls.outages, cls.unplaced, cls.until = model.load_outages(
-            DB_PATH, cls.index, cls.now
-        )
+        cls.outages, cls.unplaced, cls.until = model.load_outages(DB_PATH, cls.index, cls.now)
         # The window ends where the data does, not where the clock is, which is
         # the window the site publishes against.
         cls.lo, cls.hi = model.COLLECTION_START, cls.until
@@ -117,17 +115,9 @@ class NationalCase(unittest.TestCase):
         this ever reads far below the band, suspect the duration model before
         concluding the network fell over.
         """
-        judged = [
-            o
-            for o in self.faults
-            if self.lo <= o.start < self.hi and not o.ongoing
-        ]
+        judged = [o for o in self.faults if self.lo <= o.start < self.hi and not o.ongoing]
         seen = sum(o.customers for o in judged)
-        within = sum(
-            o.customers
-            for o in judged
-            if o.minutes / 60.0 <= model.CHARTER_TARGET_HOURS
-        )
+        within = sum(o.customers for o in judged if o.minutes / 60.0 <= model.CHARTER_TARGET_HOURS)
         share = 100.0 * within / seen
         self.assertGreater(share, 75.0, f"{share:.1f}% back inside 4h")
         self.assertLessEqual(share, 100.0)
@@ -146,11 +136,7 @@ class NationalCase(unittest.TestCase):
     def test_almost_nothing_reaches_the_compensation_threshold(self):
         """24 hours is where the charter starts paying out, storms exempt. It
         should be rare."""
-        over = [
-            o
-            for o in self.calm
-            if o.minutes / 60.0 > model.CHARTER_COMPENSATION_HOURS
-        ]
+        over = [o for o in self.calm if o.minutes / 60.0 > model.CHARTER_COMPENSATION_HOURS]
         self.assertLess(len(over) / len(self.calm), 0.01)
 
     def test_national_cml_tracks_the_bias_and_nothing_else(self):
@@ -161,8 +147,9 @@ class NationalCase(unittest.TestCase):
         """
         cml_ratio = self.national_cml() / model.ESB_NATIONAL_CML
         ci_ratio = self.national_ci() / ESB_CI
-        self.assertAlmostEqual(cml_ratio, ci_ratio, delta=0.35,
-                               msg=f"CML {cml_ratio:.2f}x vs CI {ci_ratio:.2f}x")
+        self.assertAlmostEqual(
+            cml_ratio, ci_ratio, delta=0.35, msg=f"CML {cml_ratio:.2f}x vs CI {ci_ratio:.2f}x"
+        )
 
     def test_grades_are_spread_across_the_bands(self):
         """A scale on which every county scores the same is not a scale."""
@@ -176,9 +163,9 @@ class NationalCase(unittest.TestCase):
 
     def test_the_payload_row_matches_what_the_model_produces(self):
         """Guards the positional stats row the templates index into."""
-        row = render.build(
-            self.outages, self.index, self.now, self.until
-        )[0]["stats"]["Dublin"]["2026-08"]
+        row = render.build(self.outages, self.index, self.now, self.until)[0]["stats"]["Dublin"][
+            "2026-08"
+        ]
         cells, grade, within, cml, faults, planned, hit, over, est_kept, estimates = row
         month = model.county_month(
             self.outages,
@@ -206,9 +193,7 @@ class NationalCase(unittest.TestCase):
         the point: if the paragraph and this suite ever disagree, the page is
         making a claim the tests do not support.
         """
-        compare = render.build(self.outages, self.index, self.now, self.until)[0][
-            "compare"
-        ]
+        compare = render.build(self.outages, self.index, self.now, self.until)[0]["compare"]
         customer_minutes = sum(o.customer_minutes(self.lo, self.hi) for o in self.calm)
         caidi = customer_minutes / sum(o.customers for o in self.started)
         window = (self.hi - self.lo).total_seconds() / 60.0
@@ -216,9 +201,7 @@ class NationalCase(unittest.TestCase):
         self.assertEqual(compare["cml"], round(cml, 1))
         self.assertEqual(compare["caidi"], round(caidi))
         self.assertEqual(compare["esb_caidi"], round(ESB_CAIDI))
-        self.assertEqual(
-            compare["bias"], round((self.national_ci() / ESB_CI - 1) * 100)
-        )
+        self.assertEqual(compare["bias"], round((self.national_ci() / ESB_CI - 1) * 100))
         # The sentence reads "counts about N% more", so the sign has to hold.
         self.assertGreater(compare["bias"], 0)
 
@@ -267,11 +250,23 @@ class PayloadCase(unittest.TestCase):
         self.assertEqual(
             set(self.data),
             {
-                "generated", "observed", "observed_iso", "observed_month", "nodata",
+                "generated",
+                "observed",
+                "observed_iso",
+                "observed_month",
+                "nodata",
                 "stale_hours",
-                "partial", "daygate", "storms", "compare",
-                "start", "months", "esb",
-                "counties", "customers", "stats", "national",
+                "partial",
+                "daygate",
+                "storms",
+                "compare",
+                "start",
+                "months",
+                "esb",
+                "counties",
+                "customers",
+                "stats",
+                "national",
             },
         )
 

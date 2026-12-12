@@ -120,7 +120,10 @@ def _env_delay_ms() -> int:
 # column an older esb.db lacks or a malformed file, is a crash: df and chown
 # will not fix it.
 _STORAGE_ERRORS = {
-    sqlite3.SQLITE_FULL, sqlite3.SQLITE_IOERR, sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_READONLY,
+    sqlite3.SQLITE_FULL,
+    sqlite3.SQLITE_IOERR,
+    sqlite3.SQLITE_CANTOPEN,
+    sqlite3.SQLITE_READONLY,
 }
 
 
@@ -213,16 +216,24 @@ def _collect(store: Store, client: EsbClient, delay_ms: int, stop: list, deadlin
     except AuthError as exc:
         store.write_run_raw(run_id, started_at, 401, None, status="auth_error")
         store.finish_run(
-            run_id=run_id, started_at_utc=started_at, finished_at_utc=utc_now_iso(),
-            status="auth_error", exit_code=alert.EXIT_AUTH, n_errors=1,
+            run_id=run_id,
+            started_at_utc=started_at,
+            finished_at_utc=utc_now_iso(),
+            status="auth_error",
+            exit_code=alert.EXIT_AUTH,
+            n_errors=1,
             error_summary=str(exc),
         )
         return alert.fail(alert.auth_banner(client.masked_key, str(exc)), alert.EXIT_AUTH)
     except (TransientError, ApiError, NotFound) as exc:
         store.write_run_raw(run_id, started_at, 0, None, status="unreachable")
         store.finish_run(
-            run_id=run_id, started_at_utc=started_at, finished_at_utc=utc_now_iso(),
-            status="unreachable", exit_code=alert.EXIT_UNREACHABLE, n_errors=1,
+            run_id=run_id,
+            started_at_utc=started_at,
+            finished_at_utc=utc_now_iso(),
+            status="unreachable",
+            exit_code=alert.EXIT_UNREACHABLE,
+            n_errors=1,
             error_summary=str(exc),
         )
         return alert.fail(alert.unreachable_banner(str(exc)), alert.EXIT_UNREACHABLE)
@@ -268,16 +279,18 @@ def _collect(store: Store, client: EsbClient, delay_ms: int, stop: list, deadlin
             # The key died mid-run. Stop immediately rather than burning
             # through hundreds of guaranteed-failing requests.
             store.finish_run(
-                run_id=run_id, started_at_utc=started_at,
-                finished_at_utc=utc_now_iso(), status="auth_error",
-                exit_code=alert.EXIT_AUTH, n_listed=len(listed_ids),
-                n_detail_fetched=fetched, n_detail_skipped=skipped,
+                run_id=run_id,
+                started_at_utc=started_at,
+                finished_at_utc=utc_now_iso(),
+                status="auth_error",
+                exit_code=alert.EXIT_AUTH,
+                n_listed=len(listed_ids),
+                n_detail_fetched=fetched,
+                n_detail_skipped=skipped,
                 n_errors=len(errors) + 1,
                 error_summary="; ".join(errors[:9] + [str(exc)]),
             )
-            return alert.fail(
-                alert.auth_banner(client.masked_key, str(exc)), alert.EXIT_AUTH
-            )
+            return alert.fail(alert.auth_banner(client.masked_key, str(exc)), alert.EXIT_AUTH)
         except (TransientError, ApiError) as exc:
             # Logged with status 0 so a rebuild can still account for the
             # attempt rather than showing a run that quietly fetched less.
@@ -286,9 +299,7 @@ def _collect(store: Store, client: EsbClient, delay_ms: int, stop: list, deadlin
             continue
 
         store.write_observation_raw(run_id, observed_at, outage_id, 200, body)
-        drift.extend(
-            f"outage {outage_id}: {p}" for p in check_detail_schema(body)
-        )
+        drift.extend(f"outage {outage_id}: {p}" for p in check_detail_schema(body))
         if not isinstance(body, dict):
             continue
         store.apply_detail(observed_at, normalize_detail(body))
@@ -320,9 +331,15 @@ def _collect(store: Store, client: EsbClient, delay_ms: int, stop: list, deadlin
         status, code = "ok", alert.EXIT_OK
 
     store.finish_run(
-        run_id=run_id, started_at_utc=started_at, finished_at_utc=utc_now_iso(),
-        status=status, exit_code=code, n_listed=len(listed_ids),
-        n_detail_fetched=fetched, n_detail_skipped=skipped, n_errors=failed,
+        run_id=run_id,
+        started_at_utc=started_at,
+        finished_at_utc=utc_now_iso(),
+        status=status,
+        exit_code=code,
+        n_listed=len(listed_ids),
+        n_detail_fetched=fetched,
+        n_detail_skipped=skipped,
+        n_errors=failed,
         error_summary="; ".join(errors[:10]) or None,
     )
     store.conn.commit()
@@ -334,9 +351,7 @@ def _collect(store: Store, client: EsbClient, delay_ms: int, stop: list, deadlin
     )
 
     if partial:
-        return alert.fail(
-            alert.partial_banner(failed, attempted, errors), alert.EXIT_PARTIAL
-        )
+        return alert.fail(alert.partial_banner(failed, attempted, errors), alert.EXIT_PARTIAL)
     if drift:
         # Deduplicated: one changed field would otherwise report once per outage.
         unique = sorted({d.split(": ", 1)[-1] for d in drift})

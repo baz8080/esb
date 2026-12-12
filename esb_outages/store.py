@@ -396,8 +396,12 @@ class Store:
 
             if list_type != row["outage_type"]:
                 self._record_change(
-                    outage_id, observed_at, "list", "outage_type",
-                    row["outage_type"], list_type,
+                    outage_id,
+                    observed_at,
+                    "list",
+                    "outage_type",
+                    row["outage_type"],
+                    list_type,
                 )
                 # The outage changed state, so whatever we hold is stale. Clearing
                 # last_detail_utc forces a re-fetch on this run, which is what
@@ -500,9 +504,7 @@ class Store:
     def apply_detail(self, observed_at: str, normalized: dict) -> int:
         """Fold one detail response in, returning the number of changed fields."""
         outage_id = normalized["outage_id"]
-        row = self.conn.execute(
-            "SELECT * FROM outage WHERE outage_id = ?", (outage_id,)
-        ).fetchone()
+        row = self.conn.execute("SELECT * FROM outage WHERE outage_id = ?", (outage_id,)).fetchone()
 
         changes = 0
         if row is None:
@@ -530,9 +532,7 @@ class Store:
                 # A stub row created from a list response has NULLs everywhere;
                 # filling them in for the first time is not a real "change".
                 if not (row["has_detail"] == 0 and old is None):
-                    self._record_change(
-                        outage_id, observed_at, "detail", field, old, new
-                    )
+                    self._record_change(outage_id, observed_at, "detail", field, old, new)
                     changes += 1
 
         assignments = ", ".join(f"{c} = ?" for c in DETAIL_COLUMNS)
@@ -652,13 +652,12 @@ class Store:
             # whether the dormancy back-off is working.
             run_obs = observations.get(run_id, [])
             fetched = sum(
-                1 for o in run_obs
+                1
+                for o in run_obs
                 if o.get("http_status") == 200 and isinstance(o.get("body"), dict)
             )
             purged = sum(1 for o in run_obs if o.get("http_status") == 404)
-            errors = sum(
-                1 for o in run_obs if o.get("http_status") not in (200, 404)
-            )
+            errors = sum(1 for o in run_obs if o.get("http_status") not in (200, 404))
             # as poll counts them: object items only, and a list call that
             # answered 200 with an unusable body still reached the feed
             if isinstance(items, list):
@@ -672,7 +671,8 @@ class Store:
                 run_id=run_id,
                 started_at_utc=rec["started_at"],
                 finished_at_utc=end.get("finished_at"),
-                status=end.get("status") or (
+                status=end.get("status")
+                or (
                     # a failure the start line already logged outranks the guess
                     ("in_progress" if rec["started_at"] == newest else "unfinished")
                     if rec.get("ends_logged") and rec.get("status", "ok") == "ok"
@@ -682,9 +682,9 @@ class Store:
                 n_listed=listed,
                 # NULL only for a run that never got past its list call
                 n_detail_fetched=fetched if listed is not None or run_obs else None,
-                n_detail_skipped=end["n_detail_skipped"] if "n_detail_skipped" in end else (
-                    listed - fetched - purged - errors if listed is not None else None
-                ),
+                n_detail_skipped=end["n_detail_skipped"]
+                if "n_detail_skipped" in end
+                else (listed - fetched - purged - errors if listed is not None else None),
                 n_errors=end["n_errors"] if "n_errors" in end else errors,
                 error_summary=end.get("error_summary"),
             )
@@ -696,8 +696,11 @@ class Store:
         if verbose:
             print(f"replayed {n_runs} runs and {n_obs} detail observations")
             if lost_starts:
-                print(f"  {lost_starts} run(s) had lost their start line; "
-                      "recorded from their end line", file=sys.stderr)
+                print(
+                    f"  {lost_starts} run(s) had lost their start line; "
+                    "recorded from their end line",
+                    file=sys.stderr,
+                )
             for problem in self.malformed_lines:
                 print(f"  skipped unreadable line {problem}", file=sys.stderr)
         return {
@@ -710,9 +713,7 @@ class Store:
 
     def snapshot(self) -> list[tuple]:
         """Full ordered dump of derived state, for round-trip comparison."""
-        outages = self.conn.execute(
-            "SELECT * FROM outage ORDER BY outage_id"
-        ).fetchall()
+        outages = self.conn.execute("SELECT * FROM outage ORDER BY outage_id").fetchall()
         changes = self.conn.execute(
             "SELECT outage_id, observed_at_utc, source, field, old_value, new_value"
             " FROM outage_change ORDER BY outage_id, observed_at_utc, field"
@@ -727,18 +728,14 @@ class Store:
             " MAX(last_seen_utc) last FROM outage"
         ).fetchone()
         by_type = c.execute(
-            "SELECT outage_type, COUNT(*) n FROM outage GROUP BY outage_type"
-            " ORDER BY n DESC"
+            "SELECT outage_type, COUNT(*) n FROM outage GROUP BY outage_type ORDER BY n DESC"
         ).fetchall()
         runs = c.execute(
-            "SELECT COUNT(*) n, MIN(started_at_utc) first, MAX(started_at_utc) last"
-            " FROM run"
+            "SELECT COUNT(*) n, MIN(started_at_utc) first, MAX(started_at_utc) last FROM run"
         ).fetchone()
         changes = c.execute("SELECT COUNT(*) n FROM outage_change").fetchone()
         raw_bytes = sum(
-            p.stat().st_size
-            for kind in ("runs", "observations")
-            for p in self.raw_files(kind)
+            p.stat().st_size for kind in ("runs", "observations") for p in self.raw_files(kind)
         )
         recent = c.execute(
             "SELECT started_at_utc, status, n_listed, n_detail_fetched,"
@@ -751,9 +748,7 @@ class Store:
             "SELECT SUM(n_detail_fetched) f, SUM(n_detail_skipped) s FROM run"
             " WHERE status = 'ok' AND n_listed IS NOT NULL"
         ).fetchone()
-        cut_short = c.execute(
-            "SELECT COUNT(*) n FROM run WHERE status = 'cut_short'"
-        ).fetchone()
+        cut_short = c.execute("SELECT COUNT(*) n FROM run WHERE status = 'cut_short'").fetchone()
         return {
             "outages": row["n"] or 0,
             "final": row["final"] or 0,

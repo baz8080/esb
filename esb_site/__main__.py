@@ -63,8 +63,11 @@ def main(argv=None) -> int:
     lag = now - until
     print(f"  data covers up to {until:%Y-%m-%d %H:%M}Z ({lag.total_seconds() / 3600:.1f}h behind)")
     if lag > render.STALE_AFTER:
-        print("  WARNING: the collected data is stale; days past the horizon "
-              "are published as no-data", file=sys.stderr)
+        print(
+            "  WARNING: the collected data is stale; days past the horizon "
+            "are published as no-data",
+            file=sys.stderr,
+        )
     print(
         f"  national unplanned rate {national:.1f} CML/yr"
         f"  (ESB published {model.ESB_NATIONAL_CML} for 2024)"
