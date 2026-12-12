@@ -218,7 +218,9 @@ def _run_status(partial, drift, left):
     return status, code
 
 
-def _fetch_list(store: Store, client: EsbClient, run_id: str, started_at: str):
+def _fetch_list(
+    store: Store, client: EsbClient, run_id: str, started_at: str
+) -> tuple[dict | None, int | None]:
     """The list body and None, or None and the exit code of a run that ended at the list."""
     try:
         return client.get_outage_list(), None

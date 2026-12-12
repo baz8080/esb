@@ -865,7 +865,7 @@ def _customer_segments(updates, start, end, row):
     # raw observations and empty once cut to the outage's own window -
     # an observation recorded after ESB's restore time, most often,
     # because restored outages sit in the feed for hours. Testing the
-    # uncut bounds kept those, inverted, and `customers` below maxes
+    # uncut bounds kept those, inverted, and the peak in load_outages maxes
     # over them: the peak is the highest count reported while the
     # outage was live, not the highest ever attached to its id.
     segments = [
@@ -1012,6 +1012,7 @@ def days_gate(ym, until):
 
 
 def _spread_over_days(outage, lo, hi, per_day_fault, per_day_planned):
+    """Add the outage's share of each day it spans into the two dicts given."""
     # Split the outage across the days it spans, so a fault running past
     # midnight colours both days in proportion to the time it took from each.
     for seg_start, seg_end, seg_customers in outage.segments:
@@ -1026,7 +1027,7 @@ def _spread_over_days(outage, lo, hi, per_day_fault, per_day_planned):
             cur = seg
 
 
-def _day_cells(ym, now, until, customers, per_day_planned, per_day_fault):
+def _day_cells(ym, now, until, customers, per_day_fault, per_day_planned):
     year, month = int(ym[:4]), int(ym[5:7])
     cells = []
     # Never from the bounds: a Dublin March is 23 hours short and October 25 long.
@@ -1098,7 +1099,7 @@ def county_month(outages, county, customers, ym, now, until):
 
     cml = fault_cm / customers
     annualised = cml * MINUTES_PER_YEAR / observed_minutes
-    cells = _day_cells(ym, now, until, customers, per_day_planned, per_day_fault)
+    cells = _day_cells(ym, now, until, customers, per_day_fault, per_day_planned)
 
     within = 100.0 * judged_within / judged if judged else None
     est_kept, estimates = estimate_share(scoreable)

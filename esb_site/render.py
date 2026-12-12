@@ -203,7 +203,7 @@ def _search_index(outages):
     # link straight to it; ESB's own location strings, which name no area, stay
     # bare. Keyed on the name because `location` falls back to `town`, and the
     # slug is right for that name either way. Every page these address is
-    # written from the same outages below, so a slug here always has a file.
+    # written from the same outages by write(), so a slug here always has a file.
     #
     # A name that is its county's enters only with a slug: paged, it is one of
     # the fourteen towns named for their county and its page is somewhere the
