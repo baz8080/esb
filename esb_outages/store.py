@@ -561,6 +561,104 @@ class Store:
 
     # ---- rebuild ---------------------------------------------------------
 
+    def _read_run_records(self):
+        run_records, ends = [], {}
+        for rec in self.iter_raw("runs"):
+            if rec.get("event") == "end":
+                ends[rec.get("run_id")] = rec
+            else:
+                run_records.append(rec)
+        return run_records, ends
+
+    @staticmethod
+    def _recover_lost_starts(run_records, ends):
+        """Append to `run_records`, in place, a record for each end line whose
+        start line is missing."""
+        # An end line whose start line was lost still says how the run went,
+        # and its run id carries the start time: it replays as a run with no
+        # list, so its observations keep their place.
+        run_ids = {rec["run_id"] for rec in run_records}
+        lost_starts = 0
+        for run_id in ends:
+            started = str(run_id).rsplit("-", 1)[0]
+            if run_id not in run_ids and _UTC_STAMP.fullmatch(started):
+                run_records.append({"run_id": run_id, "started_at": started})
+                run_ids.add(run_id)
+                lost_starts += 1
+        return run_ids, lost_starts
+
+    @staticmethod
+    def _replay_order(run_ids, observations, run_records):
+        # Observations whose run record never made it to disk (a crash between
+        # the two writes, or a damaged line) replay at their own place in time.
+        # Replayed after everything else, an old body rolled back newer state.
+        orphans = [
+            (min(o.get("observed_at") or "" for o in records), records)
+            for run_id, records in observations.items()
+            if run_id not in run_ids
+        ]
+        # Sorted by start time, stably, so file order still breaks ties within a
+        # second. For a single collector this is identical to file order; it
+        # matters when logs from two hosts are concatenated during a migration,
+        # where interleaved runs would otherwise replay out of order and skew
+        # first_seen / last_seen.
+        # On a tie the orphan goes first: its run started no later than it.
+        timeline = sorted(
+            [(rec["started_at"], 1, rec, None) for rec in run_records]
+            + [(at, 0, None, records) for at, records in orphans],
+            key=lambda event: event[:2],
+        )
+        return timeline
+
+    def _replay_run(self, rec, observations, ends, newest):
+        """Apply one run's list and record its counters. The caller applies its observations."""
+        run_id = rec["run_id"]
+        body = rec.get("list_body")
+        items = body.get("outageMessage") if isinstance(body, dict) else None
+        if isinstance(items, list):
+            self.apply_list(rec["started_at"], items)
+
+        # Reconstruct the run counters rather than leaving them null: they
+        # are all derivable from the raw log, and they are what tells you
+        # whether the dormancy back-off is working.
+        run_obs = observations.get(run_id, [])
+        fetched = sum(
+            1 for o in run_obs if o.get("http_status") == 200 and isinstance(o.get("body"), dict)
+        )
+        purged = sum(1 for o in run_obs if o.get("http_status") == 404)
+        errors = sum(1 for o in run_obs if o.get("http_status") not in (200, 404))
+        # as poll counts them: object items only, and a list call that
+        # answered 200 with an unusable body still reached the feed
+        if isinstance(items, list):
+            listed = sum(isinstance(item, dict) for item in items)
+        else:
+            listed = 0 if rec.get("list_status") == 200 else None
+        # Runs logged before the end record existed take the start line's
+        # status and derived counters, which is all a rebuild ever had.
+        end = ends.get(run_id, {})
+        self.record_run(
+            run_id=run_id,
+            started_at_utc=rec["started_at"],
+            finished_at_utc=end.get("finished_at"),
+            status=end.get("status")
+            or (
+                # a failure the start line already logged outranks the guess
+                ("in_progress" if rec["started_at"] == newest else "unfinished")
+                if rec.get("ends_logged") and rec.get("status", "ok") == "ok"
+                else rec.get("status", "ok")
+            ),
+            exit_code=end.get("exit_code"),
+            n_listed=listed,
+            # NULL only for a run that never got past its list call
+            n_detail_fetched=fetched if listed is not None or run_obs else None,
+            n_detail_skipped=end["n_detail_skipped"]
+            if "n_detail_skipped" in end
+            else (listed - fetched - purged - errors if listed is not None else None),
+            n_errors=end["n_errors"] if "n_errors" in end else errors,
+            error_summary=end.get("error_summary"),
+        )
+        return run_obs
+
     def rebuild(self, verbose: bool = False) -> dict:
         """Drop the database and replay it from the raw logs.
 
@@ -594,100 +692,21 @@ class Store:
                 return 1
             return 0
 
-        # Sorted by start time, stably, so file order still breaks ties within a
-        # second. For a single collector this is identical to file order; it
-        # matters when logs from two hosts are concatenated during a migration,
-        # where interleaved runs would otherwise replay out of order and skew
-        # first_seen / last_seen.
-        run_records, ends = [], {}
-        for rec in self.iter_raw("runs"):
-            if rec.get("event") == "end":
-                ends[rec.get("run_id")] = rec
-            else:
-                run_records.append(rec)
+        run_records, ends = self._read_run_records()
 
-        # An end line whose start line was lost still says how the run went,
-        # and its run id carries the start time: it replays as a run with no
-        # list, so its observations keep their place.
-        run_ids = {rec["run_id"] for rec in run_records}
-        lost_starts = 0
-        for run_id in ends:
-            started = str(run_id).rsplit("-", 1)[0]
-            if run_id not in run_ids and _UTC_STAMP.fullmatch(started):
-                run_records.append({"run_id": run_id, "started_at": started})
-                run_ids.add(run_id)
-                lost_starts += 1
+        run_ids, lost_starts = self._recover_lost_starts(run_records, ends)
         # A start line promising an end line that never came is a run that
         # died, unless it is the newest: a backup can snapshot the log mid-run.
         newest = max((rec["started_at"] for rec in run_records), default=None)
 
-        # Observations whose run record never made it to disk (a crash between
-        # the two writes, or a damaged line) replay at their own place in time.
-        # Replayed after everything else, an old body rolled back newer state.
-        orphans = [
-            (min(o.get("observed_at") or "" for o in records), records)
-            for run_id, records in observations.items()
-            if run_id not in run_ids
-        ]
-        # On a tie the orphan goes first: its run started no later than it.
-        timeline = sorted(
-            [(rec["started_at"], 1, rec, None) for rec in run_records]
-            + [(at, 0, None, records) for at, records in orphans],
-            key=lambda event: event[:2],
-        )
+        timeline = self._replay_order(run_ids, observations, run_records)
 
         for _, _, rec, orphaned in timeline:
             if orphaned is not None:
                 for obs in orphaned:
                     n_obs += apply_observation(obs)
                 continue
-            run_id = rec["run_id"]
-            body = rec.get("list_body")
-            items = body.get("outageMessage") if isinstance(body, dict) else None
-            if isinstance(items, list):
-                self.apply_list(rec["started_at"], items)
-
-            # Reconstruct the run counters rather than leaving them null: they
-            # are all derivable from the raw log, and they are what tells you
-            # whether the dormancy back-off is working.
-            run_obs = observations.get(run_id, [])
-            fetched = sum(
-                1
-                for o in run_obs
-                if o.get("http_status") == 200 and isinstance(o.get("body"), dict)
-            )
-            purged = sum(1 for o in run_obs if o.get("http_status") == 404)
-            errors = sum(1 for o in run_obs if o.get("http_status") not in (200, 404))
-            # as poll counts them: object items only, and a list call that
-            # answered 200 with an unusable body still reached the feed
-            if isinstance(items, list):
-                listed = sum(isinstance(item, dict) for item in items)
-            else:
-                listed = 0 if rec.get("list_status") == 200 else None
-            # Runs logged before the end record existed take the start line's
-            # status and derived counters, which is all a rebuild ever had.
-            end = ends.get(run_id, {})
-            self.record_run(
-                run_id=run_id,
-                started_at_utc=rec["started_at"],
-                finished_at_utc=end.get("finished_at"),
-                status=end.get("status")
-                or (
-                    # a failure the start line already logged outranks the guess
-                    ("in_progress" if rec["started_at"] == newest else "unfinished")
-                    if rec.get("ends_logged") and rec.get("status", "ok") == "ok"
-                    else rec.get("status", "ok")
-                ),
-                exit_code=end.get("exit_code"),
-                n_listed=listed,
-                # NULL only for a run that never got past its list call
-                n_detail_fetched=fetched if listed is not None or run_obs else None,
-                n_detail_skipped=end["n_detail_skipped"]
-                if "n_detail_skipped" in end
-                else (listed - fetched - purged - errors if listed is not None else None),
-                n_errors=end["n_errors"] if "n_errors" in end else errors,
-                error_summary=end.get("error_summary"),
-            )
+            run_obs = self._replay_run(rec, observations, ends, newest)
             n_runs += 1
             for obs in run_obs:
                 n_obs += apply_observation(obs)

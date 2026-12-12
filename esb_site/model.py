@@ -809,6 +809,71 @@ def observed_until(conn):
     return parse_utc(row["t"]) if row and row["t"] else None
 
 
+def _was_planned(updates, row):
+    # `Restored` overwrites whatever the outage was, so the earliest
+    # non-Restored type is the only record of what it started as.
+    # Planned -> Restored never occurs in the data; planned works simply
+    # stop being listed.
+    kinds = [u.kind for u in updates if u.kind and u.kind != "Restored"]
+    planned = (kinds[0] if kinds else row["outage_type"]) == "Planned"
+    return planned
+
+
+def _outage_end(restore, est, start, last_seen, planned, ongoing, until):
+    """Where an outage is taken to have ended, and on what evidence."""
+    if restore:
+        end, end_src = restore, "restored"
+    elif est and start < est <= last_seen and (planned or not ongoing):
+        # No restore time, and the outage vanished from the feed. ESB's
+        # own estimated restore time is by far the best stand-in:
+        # measured against the 648 outages whose true restore time we
+        # do know, it lands a median 0.7h late and overstates total
+        # time by 18%, where falling back to the last time the row was
+        # listed overstates it by 126% - ESB leaves restored outages
+        # sitting in the feed for hours. A planned job still listed
+        # keeps its schedule too, because a listing is not an outage.
+        end, end_src = est, "estimated"
+    else:
+        # No usable estimate: either there is none, or it lands before
+        # the outage started (which makes it nonsense rather than an
+        # estimate), or the outage stopped being listed before reaching
+        # it, which makes leaving the feed the tighter of the two bounds.
+        # A live fault lands here whatever it was estimated at: a passed
+        # estimate is a miss, not an ending.
+        end, end_src = max(start, last_seen), "listed"
+    if end_src != "restored":
+        # Nothing can be *inferred* past the last poll, whatever the
+        # clock says. A restoreTime is ESB's own statement and stands
+        # even when it lands after the sighting that carried it.
+        end = min(end, until)
+    return end, end_src
+
+
+def _customer_segments(updates, start, end, row):
+    # The reported customer count as it changed over the outage's life,
+    # so customer-minutes can be integrated rather than approximated.
+    counts = [(u.at, u.customers) for u in updates if u.customers is not None]
+    segments = []
+    if counts:
+        # Before the first observation we only have the first count.
+        segments.append((start, counts[0][0], counts[0][1]))
+        for i, (at, customers) in enumerate(counts):
+            segments.append((at, counts[i + 1][0] if i + 1 < len(counts) else end, customers))
+    else:
+        segments.append((start, end, row["num_cust_affected"] or 0))
+    # Clamped first, then tested. A segment can be non-empty in the
+    # raw observations and empty once cut to the outage's own window -
+    # an observation recorded after ESB's restore time, most often,
+    # because restored outages sit in the feed for hours. Testing the
+    # uncut bounds kept those, inverted, and the peak in load_outages maxes
+    # over them: the peak is the highest count reported while the
+    # outage was live, not the highest ever attached to its id.
+    segments = [
+        (max(s, start), min(e, end), n) for s, e, n in segments if min(e, end) > max(s, start)
+    ]
+    return segments
+
+
 def load_outages(db_path, sa_index, now):
     """Read every outage that can be placed and timed, newest state first.
 
@@ -835,12 +900,7 @@ def load_outages(db_path, sa_index, now):
             row_changes = changes.get(row["outage_id"], [])
             updates = _build_updates(row, row_changes)
 
-            # `Restored` overwrites whatever the outage was, so the earliest
-            # non-Restored type is the only record of what it started as.
-            # Planned -> Restored never occurs in the data; planned works simply
-            # stop being listed.
-            kinds = [u.kind for u in updates if u.kind and u.kind != "Restored"]
-            planned = (kinds[0] if kinds else row["outage_type"]) == "Planned"
+            planned = _was_planned(updates, row)
 
             start = parse_utc(row["start_time_utc"])
             restore = parse_utc(row["restore_time_utc"])
@@ -852,57 +912,9 @@ def load_outages(db_path, sa_index, now):
             # scoring it as a restoration would count every fresh fault as a
             # fast one.
             ongoing = not restore and last_seen >= until - POLL_INTERVAL
-            if restore:
-                end, end_src = restore, "restored"
-            elif est and start < est <= last_seen and (planned or not ongoing):
-                # No restore time, and the outage vanished from the feed. ESB's
-                # own estimated restore time is by far the best stand-in:
-                # measured against the 648 outages whose true restore time we
-                # do know, it lands a median 0.7h late and overstates total
-                # time by 18%, where falling back to the last time the row was
-                # listed overstates it by 126% - ESB leaves restored outages
-                # sitting in the feed for hours. A planned job still listed
-                # keeps its schedule too, because a listing is not an outage.
-                end, end_src = est, "estimated"
-            else:
-                # No usable estimate: either there is none, or it lands before
-                # the outage started (which makes it nonsense rather than an
-                # estimate), or the outage stopped being listed before reaching
-                # it, which makes leaving the feed the tighter of the two bounds.
-                # A live fault lands here whatever it was estimated at: a passed
-                # estimate is a miss, not an ending.
-                end, end_src = max(start, last_seen), "listed"
-            if end_src != "restored":
-                # Nothing can be *inferred* past the last poll, whatever the
-                # clock says. A restoreTime is ESB's own statement and stands
-                # even when it lands after the sighting that carried it.
-                end = min(end, until)
+            end, end_src = _outage_end(restore, est, start, last_seen, planned, ongoing, until)
 
-            # The reported customer count as it changed over the outage's life,
-            # so customer-minutes can be integrated rather than approximated.
-            counts = [(u.at, u.customers) for u in updates if u.customers is not None]
-            segments = []
-            if counts:
-                # Before the first observation we only have the first count.
-                segments.append((start, counts[0][0], counts[0][1]))
-                for i, (at, customers) in enumerate(counts):
-                    segments.append(
-                        (at, counts[i + 1][0] if i + 1 < len(counts) else end, customers)
-                    )
-            else:
-                segments.append((start, end, row["num_cust_affected"] or 0))
-            # Clamped first, then tested. A segment can be non-empty in the
-            # raw observations and empty once cut to the outage's own window -
-            # an observation recorded after ESB's restore time, most often,
-            # because restored outages sit in the feed for hours. Testing the
-            # uncut bounds kept those, inverted, and `customers` below maxes
-            # over them: the peak is the highest count reported while the
-            # outage was live, not the highest ever attached to its id.
-            segments = [
-                (max(s, start), min(e, end), n)
-                for s, e, n in segments
-                if min(e, end) > max(s, start)
-            ]
+            segments = _customer_segments(updates, start, end, row)
 
             outages.append(
                 Outage(
@@ -999,6 +1011,43 @@ def days_gate(ym, until):
     return lo + timedelta(days=MIN_GRADED_DAYS)
 
 
+def _spread_over_days(outage, lo, hi, per_day_fault, per_day_planned):
+    """Add the outage's share of each day it spans into the two dicts given."""
+    # Split the outage across the days it spans, so a fault running past
+    # midnight colours both days in proportion to the time it took from each.
+    for seg_start, seg_end, seg_customers in outage.segments:
+        cur, stop = max(seg_start, lo), min(seg_end, hi)
+        while cur < stop:
+            day = local(cur).date()
+            seg = min(stop, midnight(day + timedelta(days=1)))
+            if outage.planned:
+                per_day_planned.add(day)
+            else:
+                per_day_fault[day] += seg_customers * (seg - cur).total_seconds() / 60.0
+            cur = seg
+
+
+def _day_cells(ym, now, until, customers, per_day_fault, per_day_planned):
+    year, month = int(ym[:4]), int(ym[5:7])
+    cells = []
+    # Never from the bounds: a Dublin March is 23 hours short and October 25 long.
+    for day_of_month in range(1, calendar.monthrange(year, month)[1] + 1):
+        day = date(year, month, day_of_month)
+        day_lo, day_hi = midnight(day), midnight(day + timedelta(days=1))
+        if day_lo >= now:
+            cells.append(DAY_FUTURE)
+        elif day_hi <= COLLECTION_START or day_lo >= until:
+            # Either side of the collected window is "no data". A day the
+            # collector never reached is not a day without outages, and
+            # colouring it would publish an all-clear nobody checked.
+            cells.append(DAY_NO_DATA)
+        else:
+            cells.append(
+                day_bucket(per_day_fault.get(day, 0.0) / customers, day in per_day_planned)
+            )
+    return cells
+
+
 def county_month(outages, county, customers, ym, now, until):
     """Statistics for one county in one month.
 
@@ -1046,38 +1095,11 @@ def county_month(outages, county, customers, ym, now, until):
                     if hours <= CHARTER_TARGET_HOURS:
                         judged_within += outage.customers
 
-        # Split the outage across the days it spans, so a fault running past
-        # midnight colours both days in proportion to the time it took from each.
-        for seg_start, seg_end, seg_customers in outage.segments:
-            cur, stop = max(seg_start, lo), min(seg_end, hi)
-            while cur < stop:
-                day = local(cur).date()
-                seg = min(stop, midnight(day + timedelta(days=1)))
-                if outage.planned:
-                    per_day_planned.add(day)
-                else:
-                    per_day_fault[day] += seg_customers * (seg - cur).total_seconds() / 60.0
-                cur = seg
+        _spread_over_days(outage, lo, hi, per_day_fault, per_day_planned)
 
     cml = fault_cm / customers
     annualised = cml * MINUTES_PER_YEAR / observed_minutes
-    year, month = int(ym[:4]), int(ym[5:7])
-    cells = []
-    # Never from the bounds: a Dublin March is 23 hours short and October 25 long.
-    for day_of_month in range(1, calendar.monthrange(year, month)[1] + 1):
-        day = date(year, month, day_of_month)
-        day_lo, day_hi = midnight(day), midnight(day + timedelta(days=1))
-        if day_lo >= now:
-            cells.append(DAY_FUTURE)
-        elif day_hi <= COLLECTION_START or day_lo >= until:
-            # Either side of the collected window is "no data". A day the
-            # collector never reached is not a day without outages, and
-            # colouring it would publish an all-clear nobody checked.
-            cells.append(DAY_NO_DATA)
-        else:
-            cells.append(
-                day_bucket(per_day_fault.get(day, 0.0) / customers, day in per_day_planned)
-            )
+    cells = _day_cells(ym, now, until, customers, per_day_fault, per_day_planned)
 
     within = 100.0 * judged_within / judged if judged else None
     est_kept, estimates = estimate_share(scoreable)
