@@ -15,21 +15,15 @@ class TestDatetime(unittest.TestCase):
     def test_summer_time_is_utc_plus_one(self):
         # This is the observation that proved the API reports local time:
         # 13:41 IST == 12:41 UTC.
-        self.assertEqual(
-            parse_esb_datetime("31/07/2026 13:41"), ("2026-07-31T12:41:00Z", False)
-        )
+        self.assertEqual(parse_esb_datetime("31/07/2026 13:41"), ("2026-07-31T12:41:00Z", False))
 
     def test_winter_time_is_utc(self):
-        self.assertEqual(
-            parse_esb_datetime("15/01/2026 12:00"), ("2026-01-15T12:00:00Z", False)
-        )
+        self.assertEqual(parse_esb_datetime("15/01/2026 12:00"), ("2026-01-15T12:00:00Z", False))
 
     def test_day_month_order_is_not_month_day(self):
         # 03/04 must be 3 April, not 4 March - the single most damaging
         # misreading possible for this dataset.
-        self.assertEqual(
-            parse_esb_datetime("03/04/2026 09:00"), ("2026-04-03T08:00:00Z", False)
-        )
+        self.assertEqual(parse_esb_datetime("03/04/2026 09:00"), ("2026-04-03T08:00:00Z", False))
 
     def test_dst_fall_back_is_flagged_ambiguous(self):
         # 25 Oct 2026: 02:00 IST -> 01:00 GMT, so 01:30 happens twice.

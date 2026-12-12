@@ -26,6 +26,7 @@ class _Response:
 def _raise(exc):
     def read():
         raise exc
+
     return read
 
 
@@ -55,12 +56,17 @@ class TestErrorText(unittest.TestCase):
     def test_a_server_error_page_is_cut_short_in_the_message(self):
         page = "<html>" + "x" * 50_000 + "</html>"
         error = urllib.error.HTTPError(
-            "https://api.esb.ie/outages", 503, "Service Unavailable", {},
+            "https://api.esb.ie/outages",
+            503,
+            "Service Unavailable",
+            {},
             io.BytesIO(page.encode()),
         )
         client = EsbClient(retries=1, sleep=lambda s: None)
-        with mock.patch("urllib.request.urlopen", side_effect=error), \
-                self.assertRaises(TransientError) as caught:
+        with (
+            mock.patch("urllib.request.urlopen", side_effect=error),
+            self.assertRaises(TransientError) as caught,
+        ):
             client.get_json("/outages")
         self.assertLess(len(str(caught.exception)), 400)
 

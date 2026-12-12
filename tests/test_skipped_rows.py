@@ -82,7 +82,7 @@ class SkippedRowsCase(AreaSiteCase):
             for m in re.finditer("content-visibility: auto", css):
                 opened = css.rfind(gate, 0, m.start())
                 self.assertNotEqual(opened, -1, rel)
-                between = css[opened:m.start()]
+                between = css[opened : m.start()]
                 self.assertGreater(between.count("{") - between.count("}"), 1, rel)
 
 

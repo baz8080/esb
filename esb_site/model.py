@@ -248,8 +248,7 @@ def estimate_share(outages):
     Per outage, not per customer: an estimate is one statement about one
     outage. None under MIN_ESTIMATES, the way the grade withholds its letter.
     """
-    kept = [k for k in (o.kept_estimate() for o in outages if not o.planned)
-            if k is not None]
+    kept = [k for k in (o.kept_estimate() for o in outages if not o.planned) if k is not None]
     if len(kept) < MIN_ESTIMATES:
         return None, len(kept)
     return 100.0 * sum(kept) / len(kept), len(kept)
@@ -288,9 +287,9 @@ class SmallAreaIndex:
             # math.floor, not int: Irish longitudes are negative and int()
             # truncates towards zero, so int() here against the floor() in
             # `place` files every centroid one bin east of where it is sought.
-            self._bins[
-                (math.floor(lat / self.BIN), math.floor(lon / self.BIN))
-            ].append((lat, lon, county, code, town))
+            self._bins[(math.floor(lat / self.BIN), math.floor(lon / self.BIN))].append(
+                (lat, lon, county, code, town)
+            )
             self.county_pop[county] += pop
             self.town_pop[code] += pop
             s = sums[code]
@@ -304,18 +303,14 @@ class SmallAreaIndex:
         self.centroids = {}
         for code, (wlat, wlon, plat, plon, n) in sums.items():
             pop = self.town_pop[code]
-            self.centroids[code] = (
-                (wlat / pop, wlon / pop) if pop else (plat / n, plon / n)
-            )
+            self.centroids[code] = (wlat / pop, wlon / pop) if pop else (plat / n, plon / n)
         self.counties = sorted(self.county_pop)
         national = sum(self.county_pop.values())
         # ESB publishes no per-county customer count, so customers are
         # apportioned by Census population share. It is the one real
         # approximation in the chain, and it is a good one: the national CML it
         # produces lands within 1.3% of ESB's own published figure.
-        self.customers = {
-            c: NATIONAL_CUSTOMERS * p / national for c, p in self.county_pop.items()
-        }
+        self.customers = {c: NATIONAL_CUSTOMERS * p / national for c, p in self.county_pop.items()}
 
     @classmethod
     def load(cls, pop_path=SA_POP_PATH, towns_path=SA_TOWNS_PATH):
@@ -328,9 +323,7 @@ class SmallAreaIndex:
             for r in csv.DictReader(fh):
                 place = places.get(r["guid"])
                 if place:
-                    rows.append(
-                        (float(r["lat"]), float(r["lon"]), *place, int(r["pop"]))
-                    )
+                    rows.append((float(r["lat"]), float(r["lon"]), *place, int(r["pop"])))
         return cls(rows)
 
     def place(self, lat, lon):
@@ -346,9 +339,7 @@ class SmallAreaIndex:
                 for dx in range(-ring, ring + 1):
                     if max(abs(dy), abs(dx)) != ring:
                         continue  # only the cells this ring adds
-                    for slat, slon, county, code, town in self._bins.get(
-                        (by + dy, bx + dx), ()
-                    ):
+                    for slat, slon, county, code, town in self._bins.get((by + dy, bx + dx), ()):
                         d = km(lat, lon, slat, slon)
                         if d < best_d:
                             best, best_d = (county, code, town), d
@@ -521,9 +512,7 @@ def _merge_group(members):
         # restoration is the feed catching up, not the outage continuing, and
         # taking the latest end regardless would downgrade a confirmed end to a
         # guess over that minute.
-        ender = max(
-            (o for o in members if o.end_src == "restored"), key=lambda o: o.end
-        )
+        ender = max((o for o in members if o.end_src == "restored"), key=lambda o: o.end)
     else:
         ender = max(members, key=lambda o: o.end)
     end, end_src = ender.end, ender.end_src
@@ -587,10 +576,12 @@ def _first_estimate(row, rows_changes, start):
     The same sanity rule as `est`: one before the start is not an estimate.
     """
     changes = [ch for ch in rows_changes if ch["field"] == "est_restore_time_utc"]
-    seen = [(
-        parse_utc(row["first_seen_utc"]),
-        changes[0]["old_value"] if changes else row["est_restore_time_utc"],
-    )]
+    seen = [
+        (
+            parse_utc(row["first_seen_utc"]),
+            changes[0]["old_value"] if changes else row["est_restore_time_utc"],
+        )
+    ]
     seen += [(parse_utc(ch["observed_at_utc"]), ch["new_value"]) for ch in changes]
     for at, value in seen:
         est = parse_utc(value)
@@ -627,9 +618,7 @@ def _envelope_updates(members, segments, end, end_src, planned):
             customers=off or None,
             start=None,
             est_restore=None,
-            restore=(
-                fmt_utc(end) if not off and end_src == "restored" else None
-            ),
+            restore=(fmt_utc(end) if not off and end_src == "restored" else None),
             location=None,
         )
         if not updates or u[1:] != updates[-1][1:]:
@@ -731,9 +720,7 @@ def _timelines(conn):
     for row in conn.execute(
         "SELECT outage_id, observed_at_utc, field, old_value, new_value"
         " FROM outage_change WHERE field IN ({})"
-        " ORDER BY outage_id, observed_at_utc, id".format(
-            ",".join("?" * len(READER_FIELDS))
-        ),
+        " ORDER BY outage_id, observed_at_utc, id".format(",".join("?" * len(READER_FIELDS))),
         READER_FIELDS,
     ):
         changes[row["outage_id"]].append(row)
@@ -1051,9 +1038,7 @@ def county_month(outages, county, customers, ym, now, until):
                 if o.planned:
                     per_day_planned.add(day)
                 else:
-                    per_day_fault[day] += (
-                        seg_customers * (seg - cur).total_seconds() / 60.0
-                    )
+                    per_day_fault[day] += seg_customers * (seg - cur).total_seconds() / 60.0
                 cur = seg
 
     cml = fault_cm / customers
@@ -1080,11 +1065,7 @@ def county_month(outages, county, customers, ym, now, until):
     est_kept, estimates = estimate_share(scoreable)
     # Through `days_gate` so the letter and the sentence explaining its
     # absence cannot disagree.
-    gradeable = (
-        within is not None
-        and days_gate(ym, until) is None
-        and faults >= MIN_GRADED_FAULTS
-    )
+    gradeable = within is not None and days_gate(ym, until) is None and faults >= MIN_GRADED_FAULTS
     return {
         "cells": "".join(str(c) for c in cells),
         "within": within,
@@ -1145,9 +1126,7 @@ def national_ci(outages, until):
     """
     lo, hi = COLLECTION_START, until
     years = max((hi - lo).total_seconds(), 1.0) / (365 * 86400)
-    started = sum(
-        o.customers for o in outages if not o.planned and o.start and o.start >= lo
-    )
+    started = sum(o.customers for o in outages if not o.planned and o.start and o.start >= lo)
     return started / NATIONAL_CUSTOMERS / years
 
 

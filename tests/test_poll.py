@@ -112,9 +112,11 @@ class TestFailurePaths(PollTestCase):
 
     def test_a_key_rejected_mid_run_keeps_the_errors_before_it(self):
         many = [dict(detail("fault"), outageId=str(4000000 + i)) for i in range(3)]
-        errors = {many[0]["outageId"]: TransientError("503"),
-                  many[1]["outageId"]: TransientError("503"),
-                  many[2]["outageId"]: AuthError("401 rejected")}
+        errors = {
+            many[0]["outageId"]: TransientError("503"),
+            many[1]["outageId"]: TransientError("503"),
+            many[2]["outageId"]: AuthError("401 rejected"),
+        }
         self.poll(FakeClient(list_body=make_list(*many), details={}, detail_errors=errors))
         with self.store() as st:
             row = st.conn.execute("SELECT n_errors, error_summary FROM run").fetchone()
@@ -131,18 +133,14 @@ class TestFailurePaths(PollTestCase):
     def test_schema_drift_exits_four(self):
         body = dict(detail("fault"))
         body["brandNewField"] = "surprise"
-        client = FakeClient(
-            list_body=make_list(detail("fault")), details={body["outageId"]: body}
-        )
+        client = FakeClient(list_body=make_list(detail("fault")), details={body["outageId"]: body})
         self.assertEqual(self.poll(client), alert.EXIT_SCHEMA_DRIFT)
 
     def test_drifted_response_is_still_written_to_the_raw_log(self):
         # Exiting non-zero must not mean discarding data.
         body = dict(detail("fault"))
         body["brandNewField"] = "surprise"
-        client = FakeClient(
-            list_body=make_list(detail("fault")), details={body["outageId"]: body}
-        )
+        client = FakeClient(list_body=make_list(detail("fault")), details={body["outageId"]: body})
         self.poll(client)
         with self.store() as st:
             obs = list(st.iter_raw("observations"))
@@ -164,34 +162,25 @@ class TestFailurePaths(PollTestCase):
         """n distinct live outages, the first `failing` of which error out."""
         template = detail("fault")
         bodies = [
-            dict(template, outageId=str(9000000 + i), location=f"Place {i}")
-            for i in range(n)
+            dict(template, outageId=str(9000000 + i), location=f"Place {i}") for i in range(n)
         ]
         return FakeClient(
             list_body=make_list(*bodies),
             details={b["outageId"]: b for b in bodies},
-            detail_errors={
-                b["outageId"]: TransientError("boom") for b in bodies[:failing]
-            },
+            detail_errors={b["outageId"]: TransientError("boom") for b in bodies[:failing]},
         )
 
     def test_broad_failure_exits_five(self):
-        self.assertEqual(
-            self.poll(self.synthetic_outages(10, failing=6)), alert.EXIT_PARTIAL
-        )
+        self.assertEqual(self.poll(self.synthetic_outages(10, failing=6)), alert.EXIT_PARTIAL)
 
     def test_isolated_failures_do_not_fail_the_run(self):
         # Not data loss: these outages stay listed and unfinalised, so the next
         # run retries them. Alerting here would just train us to ignore emails.
-        self.assertEqual(
-            self.poll(self.synthetic_outages(10, failing=2)), alert.EXIT_OK
-        )
+        self.assertEqual(self.poll(self.synthetic_outages(10, failing=2)), alert.EXIT_OK)
 
     def test_a_single_failure_on_a_tiny_run_does_not_fail_the_run(self):
         # 1 of 3 is 33%, over the ratio, but well under the absolute floor.
-        self.assertEqual(
-            self.poll(self.synthetic_outages(3, failing=1)), alert.EXIT_OK
-        )
+        self.assertEqual(self.poll(self.synthetic_outages(3, failing=1)), alert.EXIT_OK)
 
     def test_failed_outages_are_retried_on_the_next_run(self):
         failing = self.synthetic_outages(4, failing=2)
@@ -269,8 +258,10 @@ class TestAFailureMidRun(PollTestCase):
         super().tearDown()
 
     def poll_failing(self, method, error):
-        with unittest.mock.patch.object(Store, method, side_effect=error), \
-                contextlib.redirect_stderr(io.StringIO()):
+        with (
+            unittest.mock.patch.object(Store, method, side_effect=error),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
             return self.poll(self.client_with("fault"))
 
     def test_a_full_disk_is_a_storage_alert(self):
@@ -355,8 +346,10 @@ class TestLocking(PollTestCase):
 
     def test_a_lock_that_cannot_be_taken_is_not_a_quiet_skip(self):
         error = OSError(errno.ENOLCK, "No locks available")
-        with unittest.mock.patch("esb_outages.poll.fcntl.flock", side_effect=error), \
-                contextlib.redirect_stderr(io.StringIO()):
+        with (
+            unittest.mock.patch("esb_outages.poll.fcntl.flock", side_effect=error),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
             self.assertEqual(self.poll(self.client_with("fault")), alert.EXIT_STORAGE)
 
     def test_a_run_waits_out_a_brief_holder(self):
@@ -411,9 +404,7 @@ def storm_client(bodies, budget):
                 os.kill(os.getpid(), signal.SIGTERM)
             return super().get_outage_detail(outage_id)
 
-    return StormClient(
-        list_body=make_list(*bodies), details={b["outageId"]: b for b in bodies}
-    )
+    return StormClient(list_body=make_list(*bodies), details={b["outageId"]: b for b in bodies})
 
 
 class TestStorm(PollTestCase):
@@ -463,10 +454,11 @@ class TestStorm(PollTestCase):
         self.assertEqual([len(f) for f in fetched], [self.BUDGET] * 3)
         self.assertEqual(len(set().union(*fetched)), self.N)
         with self.store() as st:
-            statuses = [r["status"] for r in st.conn.execute(
-                "SELECT status FROM run ORDER BY started_at_utc, run_id")]
-            have = st.conn.execute(
-                "SELECT COUNT(*) FROM outage WHERE has_detail = 1").fetchone()[0]
+            statuses = [
+                r["status"]
+                for r in st.conn.execute("SELECT status FROM run ORDER BY started_at_utc, run_id")
+            ]
+            have = st.conn.execute("SELECT COUNT(*) FROM outage WHERE has_detail = 1").fetchone()[0]
         # every run still had re-checks queued behind the new ones when the
         # stop landed, and every outage was captured by the third
         self.assertEqual(statuses, ["cut_short"] * 3)
@@ -507,13 +499,13 @@ class TestStorm(PollTestCase):
         class Peeking(FakeClient):
             def get_outage_detail(inner, outage_id):
                 other = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-                seen.append(other.execute(
-                    "SELECT COUNT(*) FROM outage WHERE has_detail = 1").fetchone()[0])
+                seen.append(
+                    other.execute("SELECT COUNT(*) FROM outage WHERE has_detail = 1").fetchone()[0]
+                )
                 other.close()
                 return super().get_outage_detail(outage_id)
 
-        self.poll(Peeking(list_body=make_list(*bodies),
-                          details={b["outageId"]: b for b in bodies}))
+        self.poll(Peeking(list_body=make_list(*bodies), details={b["outageId"]: b for b in bodies}))
         self.assertEqual(seen, list(range(6)))
 
     def test_the_handler_is_gone_after_the_run(self):
@@ -580,9 +572,7 @@ class TestWebhookAlerting(unittest.TestCase):
 
     def test_unreachable_webhook_does_not_raise(self):
         # Alerting must never be able to break the run it is reporting on.
-        with unittest.mock.patch.dict(
-            os.environ, {"ESB_ALERT_WEBHOOK": "http://127.0.0.1:9/dead"}
-        ):
+        with unittest.mock.patch.dict(os.environ, {"ESB_ALERT_WEBHOOK": "http://127.0.0.1:9/dead"}):
             delivered, _, err = quietly(alert.notify, "hello")
         self.assertFalse(delivered)
         self.assertIn("alert webhook failed", err)
@@ -592,7 +582,6 @@ class TestWebhookAlerting(unittest.TestCase):
             code, _, err = quietly(alert.fail, "drift", alert.EXIT_SCHEMA_DRIFT)
         self.assertEqual(code, alert.EXIT_SCHEMA_DRIFT)
         self.assertIn("check the URL's form", err)
-
 
     def test_a_failed_delivery_does_not_print_the_url(self):
         for url in (
@@ -639,9 +628,7 @@ class TestHeartbeat(PollTestCase):
         # raise a second alarm for a collector that is running
         body = dict(detail("fault"))
         body["brandNewField"] = "surprise"
-        client = FakeClient(
-            list_body=make_list(detail("fault")), details={body["outageId"]: body}
-        )
+        client = FakeClient(list_body=make_list(detail("fault")), details={body["outageId"]: body})
         self.assertEqual(self.poll(client), alert.EXIT_SCHEMA_DRIFT)
         self.assertEqual(self.paths(), ["/hook"])
 
@@ -649,9 +636,7 @@ class TestHeartbeat(PollTestCase):
         os.environ["ESB_ALERT_WEBHOOK"] = "ntfy.sh/topic"
         body = dict(detail("fault"))
         body["brandNewField"] = "surprise"
-        client = FakeClient(
-            list_body=make_list(detail("fault")), details={body["outageId"]: body}
-        )
+        client = FakeClient(list_body=make_list(detail("fault")), details={body["outageId"]: body})
         self.assertEqual(self.poll(client), alert.EXIT_SCHEMA_DRIFT)
         self.assertEqual(self.paths(), ["/hook"])
 

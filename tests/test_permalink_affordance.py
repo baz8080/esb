@@ -20,13 +20,13 @@ SITE_HTML = (Path(__file__).resolve().parent.parent / "esb_site" / "site.html").
 
 class PermalinkAffordanceCase(unittest.TestCase):
     def test_the_county_view_links_to_the_county_page(self):
-        self.assertIn("'<div class=\"sub\"><a href=\"c/' + slug(c) + '.html\">", SITE_HTML)
+        self.assertIn('\'<div class="sub"><a href="c/\' + slug(c) + \'.html">', SITE_HTML)
 
     def test_the_link_sits_under_the_heading_and_above_the_month_tabs(self):
         """Placement is the point, and it matches lifts and uisce."""
         head = SITE_HTML.index("'<span class=\"pop\">About ' + num(D.customers[c])")
-        link = SITE_HTML.index("'<div class=\"sub\"><a href=\"c/' + slug(c) + '.html\">")
-        tabs = SITE_HTML.index("'<div class=\"controls\"><div class=\"months\">'")
+        link = SITE_HTML.index('\'<div class="sub"><a href="c/\' + slug(c) + \'.html">')
+        tabs = SITE_HTML.index('\'<div class="controls"><div class="months">\'')
         self.assertLess(head, link)
         self.assertLess(link, tabs)
 
@@ -55,8 +55,20 @@ class DescriptionCase(unittest.TestCase):
         n = 190 if n is None else n
         shard = {
             "2026-08": [
-                [f"o{i}", "Somewhere", i % 2, 10, "2026-08-01T09:00",
-                 "2026-08-01T11:00", "restored", "", [], [], None, 0]
+                [
+                    f"o{i}",
+                    "Somewhere",
+                    i % 2,
+                    10,
+                    "2026-08-01T09:00",
+                    "2026-08-01T11:00",
+                    "restored",
+                    "",
+                    [],
+                    [],
+                    None,
+                    0,
+                ]
                 for i in range(n)
             ]
         }
