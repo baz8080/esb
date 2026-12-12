@@ -307,7 +307,7 @@ class TestCustomerMinutes(SiteModelCase):
         outages, _, _ = self.load()
         outage = outages[0]
         lo = datetime(2026, 8, 1, tzinfo=UTC)
-        self.assertAlmostEqual(outage.customer_minutes(lo, NOW) / 60.0, 140.0, places=3)
+        self.assertAlmostEqual(outage.customer_minutes_lost(lo, NOW) / 60.0, 140.0, places=3)
 
     def test_nothing_accrues_outside_the_window(self):
         first_poll = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
@@ -315,7 +315,7 @@ class TestCustomerMinutes(SiteModelCase):
         outages, _, _ = self.load()
         outage = outages[0]
         after = datetime(2026, 8, 11, tzinfo=UTC)
-        self.assertEqual(outage.customer_minutes(after, NOW), 0.0)
+        self.assertEqual(outage.customer_minutes_lost(after, NOW), 0.0)
 
 
 class TestEventMerging(SiteModelCase):
@@ -372,7 +372,7 @@ class TestEventMerging(SiteModelCase):
         self.split_fault()
         outages, _, _ = self.load()
         lo = datetime(2026, 8, 1, tzinfo=UTC)
-        self.assertAlmostEqual(outages[0].customer_minutes(lo, NOW) / 60.0, 1300.0, places=3)
+        self.assertAlmostEqual(outages[0].customer_minutes_lost(lo, NOW) / 60.0, 1300.0, places=3)
 
     def test_a_record_lingering_past_a_confirmed_restore_does_not_downgrade_it(self):
         """The feed leaves a Fault row up briefly after the last section is back."""
@@ -402,7 +402,7 @@ class TestEventMerging(SiteModelCase):
         outages, _, _ = self.load()
         self.assertEqual(outages[0].end_src, "restored")
         self.assertFalse(outages[0].ongoing)
-        self.assertEqual(render.case_record(outages[0])[11], 0)
+        self.assertEqual(render.case_record(outages[0]).ongoing, 0)
 
     def test_a_live_event_borrows_a_siblings_estimate_when_its_ender_has_none(self):
         """The ender is the record still listed latest, and it need not be the
@@ -421,7 +421,7 @@ class TestEventMerging(SiteModelCase):
         self.assertTrue(outage.ongoing)
         self.assertEqual(outage.end_src, "listed")
         self.assertEqual(outage.est, datetime(2026, 8, 10, 9, 30, tzinfo=UTC))
-        self.assertEqual(render.case_record(outage)[10], "2026-08-10T09:30")
+        self.assertEqual(render.case_record(outage).est, "2026-08-10T09:30")
 
     def test_different_locations_are_not_merged(self):
         first_poll = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
@@ -478,7 +478,7 @@ class TestEventMerging(SiteModelCase):
         outages, _, _ = self.load()
         self.assertEqual(len(outages), 1)
         day = (first_poll, first_poll + timedelta(days=1))
-        self.assertEqual(outages[0].customer_minutes(*day), 100 * 120)
+        self.assertEqual(outages[0].customer_minutes_lost(*day), 100 * 120)
 
     def test_the_merged_timeline_reports_customers_still_off(self):
         """Not one line per restored section, which says nothing to a reader."""
@@ -559,7 +559,7 @@ class TestEventMerging(SiteModelCase):
         outages, _, index = self.load()
         self.assertEqual({outage.county for outage in outages}, {"Dublin", "Cork"})
         data = render.build(outages, index, NOW, self.until)[0]
-        self.assertEqual(data["national"]["2026-08"][1], 2)
+        self.assertEqual(data["national"]["2026-08"].faults, 2)
 
     def test_an_outage_seen_only_after_it_ended(self):
         """6.4% of events are first seen already Restored: a short outage that
@@ -729,7 +729,7 @@ class TestCountyMonth(SiteModelCase):
         )
         self.assertEqual(month_stats["planned"], 1)
         self.assertEqual(month_stats["faults"], 0)
-        self.assertEqual(month_stats["cml"], 0.0)
+        self.assertEqual(month_stats["minutes_lost_annualised"], 0.0)
         self.assertEqual(month_stats["customers_hit"], 0)
 
     def test_cells_cover_the_whole_month_and_mark_the_unobserved(self):
@@ -761,7 +761,7 @@ class TestCountyMonth(SiteModelCase):
     def test_the_row_shows_the_month_and_not_the_year(self):
         """Every number on a month's row is that month's, CML included.
 
-        `cml` is the same figure annualised - a year's clock - and the page has
+        `minutes_lost_annualised` is the same figure annualised - a year's clock - and the page has
         no room to say which of the two a reader is looking at, so the payload
         carries the month's own minutes per customer.
         """
@@ -771,10 +771,12 @@ class TestCountyMonth(SiteModelCase):
         month_stats = model.county_month(
             outages, "Dublin", index.customers["Dublin"], "2026-08", NOW, self.until
         )
-        self.assertGreater(month_stats["cml_month"], 0)
-        self.assertGreater(month_stats["cml"], month_stats["cml_month"])
+        self.assertGreater(month_stats["minutes_lost_month"], 0)
+        self.assertGreater(
+            month_stats["minutes_lost_annualised"], month_stats["minutes_lost_month"]
+        )
         row = render.build(outages, index, NOW, self.until)[0]["stats"]["Dublin"]
-        self.assertEqual(row["2026-08"][3], round(month_stats["cml_month"], 1))
+        self.assertEqual(row["2026-08"].minutes_lost, round(month_stats["minutes_lost_month"], 1))
 
     def test_a_month_too_short_to_judge_is_left_ungraded(self):
         outages, _, index = self.load()
@@ -985,8 +987,8 @@ class TestJudgedInTheMonthItStarted(SiteModelCase):
         self.assertEqual(august["estimates"], 1)
         self.assertEqual((september["faults"], september["within"]), (1, None))
         national = render.build(outages, index, now, self.until)[0]["national"]
-        self.assertEqual(national["2026-08"][5], 0.0)
-        self.assertIsNone(national["2026-09"][5])
+        self.assertEqual(national["2026-08"].within, 0.0)
+        self.assertIsNone(national["2026-09"].within)
 
 
 class TestShardMonths(SiteModelCase):
@@ -1159,7 +1161,7 @@ class TestEstimatePlumbing(SiteModelCase):
         self.assertEqual(outage.end_src, "restored")
         # estRestoreTime 13:00 Dublin is 12:00 UTC in August.
         self.assertEqual(outage.est, datetime(2026, 8, 10, 12, 0, tzinfo=UTC))
-        self.assertEqual(render.case_record(outage)[10], "2026-08-10T12:00")
+        self.assertEqual(render.case_record(outage).est, "2026-08-10T12:00")
 
     def test_a_merged_event_keeps_the_estimate_of_the_record_that_ended_it(self):
         # A sibling that closed early still carries ESB's old 18:00 estimate;
@@ -1201,9 +1203,9 @@ class TestEstimatePlumbing(SiteModelCase):
         outages, _, _ = self.load()
         by_loc = {outage.location: outage for outage in outages}
         self.assertEqual(by_loc["Glasnevin"].est, by_loc["Glasnevin"].end)
-        self.assertIsNone(render.case_record(by_loc["Glasnevin"])[10])
+        self.assertIsNone(render.case_record(by_loc["Glasnevin"]).est)
         self.assertNotEqual(by_loc["Marino"].end_src, "restored")
-        self.assertIsNone(render.case_record(by_loc["Marino"])[10])
+        self.assertIsNone(render.case_record(by_loc["Marino"]).est)
 
 
 class TestOngoingRecord(SiteModelCase):
@@ -1216,16 +1218,16 @@ class TestOngoingRecord(SiteModelCase):
         self.poll(first_poll, n_listed=1)
         outages, _, _ = self.load()
         record = render.case_record(outages[0])
-        self.assertEqual(record[11], 1)
-        self.assertEqual(record[10], "2026-08-10T14:00")
+        self.assertEqual(record.ongoing, 1)
+        self.assertEqual(record.est, "2026-08-10T14:00")
 
     def test_a_delisted_outage_ships_neither(self):
         self.observe(detail("1"), datetime(2026, 8, 10, 9, 30, tzinfo=UTC))
         self.poll(datetime(2026, 8, 12, 6, tzinfo=UTC), n_listed=0)
         outages, _, _ = self.load()
         record = render.case_record(outages[0])
-        self.assertEqual(record[11], 0)
-        self.assertIsNone(record[10])
+        self.assertEqual(record.ongoing, 0)
+        self.assertIsNone(record.est)
 
 
 class TestKeptEstimate(SiteModelCase):
@@ -1361,10 +1363,8 @@ class TestKeptEstimate(SiteModelCase):
 class TestCaseCopy(unittest.TestCase):
     """The outage card's summary line, in the words the page shows.
 
-    Records are hand-made in case_record's shape:
-    [id, location, planned, customers, start, end, endSrc, reason, chain,
-    updates, est, ongoing]. Their times are UTC and the row prints Dublin's,
-    an hour ahead through the summer.
+    Records are hand-made render.Case values. Their times are UTC and the row
+    prints Dublin's, an hour ahead through the summer.
     """
 
     # The horizon every row here is read against, well past each record's end
@@ -1375,33 +1375,20 @@ class TestCaseCopy(unittest.TestCase):
 
     @staticmethod
     def record(**over):
-        row = [
-            "1",
-            "Glasnevin",
-            0,
-            17,
-            "2026-08-24T10:46",
-            "2026-08-24T14:32",
-            "restored",
-            "",
-            [],
-            [],
-            "2026-08-24T15:00",
-            0,
-        ]
-        fields = {
-            "planned": 2,
-            "customers": 3,
-            "start": 4,
-            "end": 5,
-            "end_src": 6,
-            "reason": 7,
-            "est": 10,
-            "ongoing": 11,
-        }
-        for name, value in over.items():
-            row[fields[name]] = value
-        return row
+        return render.Case(
+            id="1",
+            location="Glasnevin",
+            planned=0,
+            customers=17,
+            start="2026-08-24T10:46",
+            end="2026-08-24T14:32",
+            end_src="restored",
+            reason="",
+            chain=[],
+            updates=[],
+            est="2026-08-24T15:00",
+            ongoing=0,
+        )._replace(**over)
 
     def test_a_confirmed_restore_says_how_long_and_how_it_landed(self):
         html = self.html(self.record())
@@ -1627,7 +1614,7 @@ class TestTheFiveDayGate(unittest.TestCase):
         """July holds two hours and is over. The caller has to check the date
         against the month, or it promises a grade that can never arrive."""
         when = model.days_gate("2026-07", datetime(2026, 9, 1, tzinfo=UTC))
-        self.assertGreater(when, model.month_bounds("2026-07")[1])
+        self.assertGreater(when, model.month_end("2026-07"))
 
 
 class TestDublinDisplay(SiteModelCase):
@@ -1658,7 +1645,7 @@ class TestDublinDisplay(SiteModelCase):
         self.assertIn("<time>24 Aug, 15:15</time>", line)
 
     def test_a_fault_spot_of_one_customer_is_singular(self):
-        card = render._spots_html([("Skerries Road", 2, 1)], "31 July 2026")
+        card = render._spots_html([render.Spot("Skerries Road", 2, 1)], "31 July 2026")
         self.assertIn("up to 1 customer<", card)
 
     def test_one_customer_still_off_is_singular(self):
@@ -1684,9 +1671,8 @@ class TestDublinDisplay(SiteModelCase):
         )
         for surface in (
             '(none ? "no data yet" :',  # national headline
-            'esc(none ? "–" : t[0])',  # national tiles
-            '(none ? "–" : m ? m[4] : 0)',  # county rows
-            'esc(noDataYet(curMonth) ? "–" : t[0])',  # county tiles
+            'esc(noDataYet(curMonth) ? "–" : value)',  # national and county tiles
+            '(none ? "–" : monthStats ? monthStats.faults : 0)',  # county rows
             '"No data yet for " + monthLabelLong(curMonth)',  # county list
             'if (noDataYet(ym)) return "There is no data yet for "',  # gate sentence
         ):
@@ -1715,8 +1701,8 @@ class TestDublinDisplay(SiteModelCase):
             return page.split(f"function {name}(", 1)[1].split("\nfunction ", 1)[0]
 
         self.assertIn("ts = local(ts); ref = local(ref);", body("whenAt"))
-        self.assertIn("local(k[4])", body("caseHtml"))
-        self.assertIn("when(local(r[1]))", body("updateLine"))
+        self.assertIn("local(record.start)", body("caseHtml"))
+        self.assertIn("when(local(update.when))", body("updateLine"))
         self.assertIn('timeZone: "Europe/Dublin"', page)
         self.assertIn("D.observed_month === curMonth", page)
 
@@ -1743,7 +1729,8 @@ class TestAMonthTheDataHasNotReached(SiteModelCase):
         )
         self.assertEqual((month_stats["faults"], month_stats["planned"]), (0, 0))
         data = render.build(outages, index, now, self.until)[0]
-        self.assertEqual(data["national"]["2026-10"][1:3], [0, 0])
+        national = data["national"]["2026-10"]
+        self.assertEqual((national.faults, national.planned), (0, 0))
         self.assertNotIn("2026-10", render.shard(outages, ["2026-09", "2026-10"], self.until))
 
 
@@ -1784,14 +1771,14 @@ class TestTheAppScript(unittest.TestCase):
 
     def test_no_name_is_spliced_into_an_inline_handler(self):
         self.assertNotIn("onclick=\"go(\\''", self.page)
-        self.assertIn("data-county=\"' + esc(r.name)", self.page)
+        self.assertIn("data-county=\"' + esc(row.name)", self.page)
         # and something still listens, or no row opens its county
         self.assertIn('getElementById("list").addEventListener("click"', self.page)
         self.assertIn('go(row.getAttribute("data-county"))', self.page)
 
     def test_a_malformed_link_cannot_throw_out_of_route(self):
         route = self.page.split("function route(", 1)[1].split("\nfunction ", 1)[0]
-        self.assertIn("try { curCounty = m ? decodeURIComponent(m[1])", route)
+        self.assertIn("try { curCounty = match ? decodeURIComponent(match[1])", route)
 
     def test_storm_days_are_hatched_and_the_prose_states_the_cut(self):
         self.assertIn('(storm ? " storm" : "")', self.page)

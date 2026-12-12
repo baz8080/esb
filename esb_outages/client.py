@@ -93,10 +93,10 @@ class EsbClient:
 
     @property
     def masked_key(self) -> str:
-        k = self.api_key
-        if len(k) <= 10:
+        key = self.api_key
+        if len(key) <= 10:
             return "***"
-        return f"{k[:6]}...{k[-4:]}"
+        return f"{key[:6]}...{key[-4:]}"
 
     def _request(self, url: str) -> str:
         req = urllib.request.Request(

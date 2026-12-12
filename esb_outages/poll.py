@@ -94,11 +94,11 @@ def check_writable(data_dir: Path) -> str | None:
 
 def milliseconds(value: str) -> int:
     """The poll delay, from --delay-ms or ESB_POLL_DELAY_MS."""
-    ms = int(value)
-    if ms < 0:
+    delay = int(value)
+    if delay < 0:
         # time.sleep raises on a negative pause, after the first detail.
         raise ValueError(f"{value} is negative")
-    return ms
+    return delay
 
 
 def _env_delay_ms() -> int:

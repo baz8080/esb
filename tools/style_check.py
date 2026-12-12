@@ -33,11 +33,11 @@ PERSON = re.compile(
     rf"@[A-Za-z][\w-]+|\b(by|per|asked|said|from|thanks to)\s+(?!(?:{MONTHS})\b)[A-Z][a-z]+\b"
 )
 JS_ONE_LETTER = re.compile(
-    r"\b(?:var|let|const)\s+([A-Za-z])\b"
-    r"|\bfunction\s+\w+\s*\(([^)]*)\)"
-    r"|\bfunction\s*\(([^)]*)\)\s*\{\s*$"
-    r"|\(([^()]*)\)\s*=>\s*\{\s*$"
-    r"|\b([A-Za-z])\s*=>\s*\{\s*$"
+    r"\b(?:var|let|const)\s+(?P<declared>[A-Za-z])\b"
+    r"|\bfunction\s+\w+\s*\((?P<named_params>[^)]*)\)"
+    r"|\bfunction\s*\((?P<anon_params>[^)]*)\)\s*\{\s*$"
+    r"|\((?P<arrow_params>[^()]*)\)\s*=>\s*\{\s*$"
+    r"|\b(?P<arrow_param>[A-Za-z])\s*=>\s*\{\s*$"
 )
 JS_STRING = re.compile(r"""(["'`])(?:\\.|(?!\1).)*\1""")
 
@@ -79,8 +79,9 @@ def changed_lines(diff_text):
             if path:
                 changed.setdefault(path, set())
         elif line.startswith("@@") and path:
-            hunk = re.match(r"@@ -\S+ \+(\d+)(?:,(\d+))? @@", line)
-            start, count = int(hunk[1]), int(hunk[2] if hunk[2] is not None else 1)
+            hunk = re.match(r"@@ -\S+ \+(?P<start>\d+)(?:,(?P<count>\d+))? @@", line)
+            start = int(hunk["start"])
+            count = int(hunk["count"] if hunk["count"] is not None else 1)
             changed[path].update(range(start, start + count))
     return {path: lines for path, lines in changed.items() if lines}
 
@@ -157,7 +158,8 @@ def _python_comments(source):
     try:
         for token in tokenize.generate_tokens(io.StringIO(source).readline):
             if token.type == tokenize.COMMENT:
-                yield token.start[0], token.string
+                row, _ = token.start
+                yield row, token.string
     except (tokenize.TokenError, SyntaxError):
         return
 
@@ -180,8 +182,10 @@ def script_findings(source, lines):
         if comment:
             comments.append((number, comment))
         for match in JS_ONE_LETTER.finditer(code):
-            declared = match[1] or match[5]
-            parameters = (match[2] or match[3] or match[4] or "").split(",")
+            declared = match["declared"] or match["arrow_param"]
+            parameters = (
+                match["named_params"] or match["anon_params"] or match["arrow_params"] or ""
+            ).split(",")
             short = [declared] if declared else [part.strip() for part in parameters]
             for name in short:
                 if len(name) == 1 and name.isalpha() and name not in THROWAWAY | COUNTERS:

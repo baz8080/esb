@@ -26,7 +26,7 @@ DB_PATH = DATA_DIR / "esb.db"
 
 # Published by ESB Networks for 2024, unplanned and excluding storm days.
 ESB_CI = model.ESB_NATIONAL_CI
-ESB_CAIDI = model.ESB_NATIONAL_CML / ESB_CI  # 85 minutes per interrupted customer
+ESB_CAIDI = model.ESB_NATIONAL_MINUTES_LOST / ESB_CI  # 85 minutes per interrupted customer
 
 
 @unittest.skipUnless(
@@ -58,8 +58,8 @@ class NationalCase(unittest.TestCase):
     def years(self):
         return (self.hi - self.lo).total_seconds() / (365 * 86400)
 
-    def national_cml(self):
-        return model.national_cml(self.calm, self.until)
+    def national_minutes_lost(self):
+        return model.national_minutes_lost(self.calm, self.until)
 
     def national_ci(self):
         return sum(o.customers for o in self.started) / model.NATIONAL_CUSTOMERS / self.years
@@ -79,8 +79,8 @@ class NationalCase(unittest.TestCase):
         entirely and leaves only the clock. Landing inside this bound of ESB's
         own figure is what licenses this site to talk about durations.
         """
-        customer_minutes = sum(o.customer_minutes(self.lo, self.hi) for o in self.calm)
-        caidi = customer_minutes / sum(o.customers for o in self.started)
+        customer_minutes_lost = sum(o.customer_minutes_lost(self.lo, self.hi) for o in self.calm)
+        caidi = customer_minutes_lost / sum(o.customers for o in self.started)
         self.assertAlmostEqual(caidi, ESB_CAIDI, delta=25.0, msg=f"CAIDI {caidi:.1f} min")
 
     def test_the_customer_count_bias_is_where_we_left_it(self):
@@ -139,16 +139,19 @@ class NationalCase(unittest.TestCase):
         over = [o for o in self.calm if o.minutes / 60.0 > model.CHARTER_COMPENSATION_HOURS]
         self.assertLess(len(over) / len(self.calm), 0.01)
 
-    def test_national_cml_tracks_the_bias_and_nothing_else(self):
+    def test_national_minutes_lost_tracks_the_bias_and_nothing_else(self):
         """CML should be off by the same factor CI is, and no more.
 
         If CML drifts away from CI's ratio, the durations have moved - which is
         a real finding, not a rounding error.
         """
-        cml_ratio = self.national_cml() / model.ESB_NATIONAL_CML
+        minutes_lost_ratio = self.national_minutes_lost() / model.ESB_NATIONAL_MINUTES_LOST
         ci_ratio = self.national_ci() / ESB_CI
         self.assertAlmostEqual(
-            cml_ratio, ci_ratio, delta=0.35, msg=f"CML {cml_ratio:.2f}x vs CI {ci_ratio:.2f}x"
+            minutes_lost_ratio,
+            ci_ratio,
+            delta=0.35,
+            msg=f"CML {minutes_lost_ratio:.2f}x vs CI {ci_ratio:.2f}x",
         )
 
     def test_grades_are_spread_across_the_bands(self):
@@ -166,7 +169,7 @@ class NationalCase(unittest.TestCase):
         row = render.build(self.outages, self.index, self.now, self.until)[0]["stats"]["Dublin"][
             "2026-08"
         ]
-        cells, grade, within, cml, faults, planned, hit, over, est_kept, estimates = row
+        cells, grade, within, minutes_lost, faults, planned, hit, over, est_kept, estimates = row
         month = model.county_month(
             self.outages,
             "Dublin",
@@ -175,10 +178,10 @@ class NationalCase(unittest.TestCase):
             self.now,
             self.until,
         )
-        # A month's row is on a month's clock: `cml_month`, not the annualised
+        # A month's row is on a month's clock: `minutes_lost_month`, not the annualised
         # rate, which the page only quotes where it names ESB's yearly figure.
-        self.assertEqual(cml, round(month["cml_month"], 1))
-        self.assertGreater(month["cml"], cml)
+        self.assertEqual(minutes_lost, round(month["minutes_lost_month"], 1))
+        self.assertGreater(month["minutes_lost_annualised"], minutes_lost)
         self.assertEqual(len(cells), 31)
         self.assertIn(grade, set("ABCDEF") | {None})
         self.assertTrue(within is None or 0 <= within <= 100)
@@ -194,11 +197,13 @@ class NationalCase(unittest.TestCase):
         making a claim the tests do not support.
         """
         compare = render.build(self.outages, self.index, self.now, self.until)[0]["compare"]
-        customer_minutes = sum(o.customer_minutes(self.lo, self.hi) for o in self.calm)
-        caidi = customer_minutes / sum(o.customers for o in self.started)
+        customer_minutes_lost = sum(o.customer_minutes_lost(self.lo, self.hi) for o in self.calm)
+        caidi = customer_minutes_lost / sum(o.customers for o in self.started)
         window = (self.hi - self.lo).total_seconds() / 60.0
-        cml = customer_minutes / model.NATIONAL_CUSTOMERS * model.MINUTES_PER_YEAR / window
-        self.assertEqual(compare["cml"], round(cml, 1))
+        minutes_lost = (
+            customer_minutes_lost / model.NATIONAL_CUSTOMERS * model.MINUTES_PER_YEAR / window
+        )
+        self.assertEqual(compare["minutes_lost"], round(minutes_lost, 1))
         self.assertEqual(compare["caidi"], round(caidi))
         self.assertEqual(compare["esb_caidi"], round(ESB_CAIDI))
         self.assertEqual(compare["bias"], round((self.national_ci() / ESB_CI - 1) * 100))
@@ -282,9 +287,9 @@ class PayloadCase(unittest.TestCase):
     def test_day_cells_are_one_character_per_day(self):
         for county, months in self.data["stats"].items():
             for ym, row in months.items():
-                days = calendar.monthrange(int(ym[:4]), int(ym[5:7]))[1]
-                self.assertEqual(len(row[0]), days, f"{county} {ym}")
-                self.assertTrue(set(row[0]) <= set("01234589"), f"{county} {ym}: {row[0]}")
+                _, days = calendar.monthrange(int(ym[:4]), int(ym[5:7]))
+                self.assertEqual(len(row.cells), days, f"{county} {ym}")
+                self.assertTrue(set(row.cells) <= set("01234589"), f"{county} {ym}: {row.cells}")
 
 
 if __name__ == "__main__":

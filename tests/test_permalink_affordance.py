@@ -20,12 +20,12 @@ SITE_HTML = (Path(__file__).resolve().parent.parent / "esb_site" / "site.html").
 
 class PermalinkAffordanceCase(unittest.TestCase):
     def test_the_county_view_links_to_the_county_page(self):
-        self.assertIn('\'<div class="sub"><a href="c/\' + slug(c) + \'.html">', SITE_HTML)
+        self.assertIn('\'<div class="sub"><a href="c/\' + slug(county) + \'.html">', SITE_HTML)
 
     def test_the_link_sits_under_the_heading_and_above_the_month_tabs(self):
         """Placement is the point, and it matches lifts and uisce."""
-        head = SITE_HTML.index("'<span class=\"pop\">About ' + num(D.customers[c])")
-        link = SITE_HTML.index('\'<div class="sub"><a href="c/\' + slug(c) + \'.html">')
+        head = SITE_HTML.index("'<span class=\"pop\">About ' + num(D.customers[county])")
+        link = SITE_HTML.index('\'<div class="sub"><a href="c/\' + slug(county) + \'.html">')
         tabs = SITE_HTML.index('\'<div class="controls"><div class="months">\'')
         self.assertLess(head, link)
         self.assertLess(link, tabs)
@@ -55,20 +55,20 @@ class DescriptionCase(unittest.TestCase):
         cases = 190 if cases is None else cases
         shard = {
             "2026-08": [
-                [
-                    f"o{i}",
-                    "Somewhere",
-                    i % 2,
-                    10,
-                    "2026-08-01T09:00",
-                    "2026-08-01T11:00",
-                    "restored",
-                    "",
-                    [],
-                    [],
-                    None,
-                    0,
-                ]
+                render.Case(
+                    id=f"o{i}",
+                    location="Somewhere",
+                    planned=i % 2,
+                    customers=10,
+                    start="2026-08-01T09:00",
+                    end="2026-08-01T11:00",
+                    end_src="restored",
+                    reason="",
+                    chain=[],
+                    updates=[],
+                    est=None,
+                    ongoing=0,
+                )
                 for i in range(cases)
             ]
         }
