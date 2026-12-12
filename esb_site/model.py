@@ -2,8 +2,10 @@
 
 The unit of measurement here is the one Irish electricity is actually regulated
 in: **Customer Minutes Lost** (CML), the minutes an average customer spends
-without supply. ESB Networks reports it annually, the CRU sets an incentivised
-target for it, and money changes hands over the gap. That gives this site
+without supply. Here that per-customer figure is `minutes_lost`, and the sum it
+is divided from, customers off times minutes off, is `customer_minutes_lost`.
+ESB Networks reports CML annually, the CRU sets an incentivised target for it,
+and money changes hands over the gap. That gives this site
 something the sibling water site never had - a scale it did not have to invent.
 
 See notes/grading.md for the published figures the grade bands sit on, and
@@ -67,8 +69,8 @@ MINUTES_PER_YEAR = 365.0 * 24 * 60
 # DAPR 2024 was issued September 2025 and is the newest published; DAPR 2025 is
 # due around September 2026. Reported on the page for comparison; see
 # notes/grading.md for why they do not set the grade.
-ESB_CRU_TARGET_CML = 78.7
-ESB_NATIONAL_CML = 117.47
+ESB_CRU_TARGET_MINUTES_LOST = 78.7
+ESB_NATIONAL_MINUTES_LOST = 117.47
 ESB_NATIONAL_CI = 1.38
 
 # --- Grade bands ------------------------------------------------------------
@@ -220,10 +222,12 @@ def merge(intervals):
     """Union overlapping [start, end) pairs. Lifted from the uisce generator."""
     merged = []
     for start, end in sorted(intervals):
-        if merged and start <= merged[-1][1]:
-            merged[-1][1] = max(merged[-1][1], end)
-        else:
-            merged.append([start, end])
+        if merged:
+            last_start, last_end = merged[-1]
+            if start <= last_end:
+                merged[-1] = [last_start, max(last_end, end)]
+                continue
+        merged.append([start, end])
     return merged
 
 
@@ -296,12 +300,14 @@ class SmallAreaIndex:
             )
             self.county_pop[county] += pop
             self.town_pop[code] += pop
-            totals = sums[code]
-            totals[0] += lat * pop
-            totals[1] += lon * pop
-            totals[2] += lat
-            totals[3] += lon
-            totals[4] += 1
+            wlat, wlon, plat, plon, area_count = sums[code]
+            sums[code] = [
+                wlat + lat * pop,
+                wlon + lon * pop,
+                plat + lat,
+                plon + lon,
+                area_count + 1,
+            ]
         # Pop-weighted: "near" means near an area's people. A zero-pop code
         # (none in the shipped CSV) falls back to the plain mean, not a crash.
         self.centroids = {}
@@ -406,8 +412,11 @@ def timeline(start, end, end_src, segments):
     Returns (kind, when, customers) rows, where kind is "began", "update", or
     one of the end sources.
     """
-    rows = [("began", start, segments[0][2] if segments else None)]
-    seen = rows[0][2]
+    if segments:
+        _, _, seen = segments[0]
+    else:
+        seen = None
+    rows = [("began", start, seen)]
     for seg_start, _, customers in segments[1:]:
         if start < seg_start < end and customers != seen:
             rows.append(("update", seg_start, customers))
@@ -547,7 +556,14 @@ def _merge_group(members):
     # sum: each record describes part of the same event, and adding them counts
     # the same customer once per record. The envelope decays as sections return,
     # which is the shape the underlying restoration actually has.
-    bounds = sorted({b for outage in members for seg in outage.segments for b in seg[:2]})
+    bounds = sorted(
+        {
+            bound
+            for outage in members
+            for seg_start, seg_end, _ in outage.segments
+            for bound in (seg_start, seg_end)
+        }
+    )
     segments = []
     for seg_start, seg_end in zip(bounds, bounds[1:], strict=False):
         customers = max(
@@ -561,10 +577,12 @@ def _merge_group(members):
         )
         if not customers:
             continue
-        if segments and segments[-1][2] == customers and segments[-1][1] == seg_start:
-            segments[-1] = (segments[-1][0], seg_end, customers)
-        else:
-            segments.append((seg_start, seg_end, customers))
+        if segments:
+            last_start, last_end, last_customers = segments[-1]
+            if last_customers == customers and last_end == seg_start:
+                segments[-1] = (last_start, seg_end, customers)
+                continue
+        segments.append((seg_start, seg_end, customers))
 
     segments = segments or lead.segments
     return lead._replace(
@@ -637,7 +655,7 @@ def _envelope_updates(members, segments, end, end_src, planned):
             restore=(fmt_utc(end) if not off and end_src == "restored" else None),
             location=None,
         )
-        if not updates or update[1:] != updates[-1][1:]:
+        if not updates or update._replace(at=None) != updates[-1]._replace(at=None):
             updates.append(update)
     return updates
 
@@ -700,7 +718,7 @@ class Outage(NamedTuple):
             return None
         return self.end - self.first_est < ESTIMATE_GRACE
 
-    def customer_minutes(self, lo, hi):
+    def customer_minutes_lost(self, lo, hi):
         """Customer-minutes accrued inside [lo, hi).
 
         Integrated over the reported customer count rather than multiplying one
@@ -782,7 +800,7 @@ def _build_updates(row, rows_changes):
     # change and change back within one observation).
     deduped = [updates[0]]
     for update in updates[1:]:
-        if update[1:] != deduped[-1][1:]:
+        if update._replace(at=None) != deduped[-1]._replace(at=None):
             deduped.append(update)
     return deduped
 
@@ -856,9 +874,11 @@ def _customer_segments(updates, start, end, row):
     segments = []
     if counts:
         # Before the first observation we only have the first count.
-        segments.append((start, counts[0][0], counts[0][1]))
-        for i, (at, customers) in enumerate(counts):
-            segments.append((at, counts[i + 1][0] if i + 1 < len(counts) else end, customers))
+        first_at, first_customers = counts[0]
+        segments.append((start, first_at, first_customers))
+        next_ats = [at for at, _ in counts[1:]] + [end]
+        for (at, customers), next_at in zip(counts, next_ats, strict=True):
+            segments.append((at, next_at, customers))
     else:
         segments.append((start, end, row["num_cust_affected"] or 0))
     # Clamped first, then tested. A segment can be non-empty in the
@@ -1059,7 +1079,7 @@ def county_month(outages, county, customers, ym, now, until):
     observed_minutes = max((hi - lo).total_seconds() / 60.0, 1.0)
     observed_days = observed_minutes / 1440.0
 
-    fault_cm = planned_cm = 0.0
+    fault_customer_minutes_lost = planned_customer_minutes_lost = 0.0
     faults = planned = 0
     customers_hit = 0
     # The charter measure judges a fault in the month it started, however long
@@ -1075,13 +1095,13 @@ def county_month(outages, county, customers, ym, now, until):
             continue
         if not overlaps(outage, lo, hi):
             continue
-        minutes_lost = outage.customer_minutes(lo, hi)
+        customer_minutes_lost = outage.customer_minutes_lost(lo, hi)
         if outage.planned:
             planned += 1
-            planned_cm += minutes_lost
+            planned_customer_minutes_lost += customer_minutes_lost
         else:
             faults += 1
-            fault_cm += minutes_lost
+            fault_customer_minutes_lost += customer_minutes_lost
             customers_hit += outage.customers
             if lo <= outage.start < hi:
                 hours = outage.minutes / 60.0
@@ -1097,8 +1117,8 @@ def county_month(outages, county, customers, ym, now, until):
 
         _spread_over_days(outage, lo, hi, per_day_fault, per_day_planned)
 
-    cml = fault_cm / customers
-    annualised = cml * MINUTES_PER_YEAR / observed_minutes
+    minutes_lost = fault_customer_minutes_lost / customers
+    annualised = minutes_lost * MINUTES_PER_YEAR / observed_minutes
     cells = _day_cells(ym, now, until, customers, per_day_fault, per_day_planned)
 
     within = 100.0 * judged_within / judged if judged else None
@@ -1109,8 +1129,8 @@ def county_month(outages, county, customers, ym, now, until):
     return {
         "cells": "".join(str(c) for c in cells),
         "within": within,
-        "cml": annualised,
-        "cml_month": cml,
+        "minutes_lost_annualised": annualised,
+        "minutes_lost_month": minutes_lost,
         "grade": grade(within) if gradeable else None,
         "faults": faults,
         "planned": planned,
@@ -1118,8 +1138,8 @@ def county_month(outages, county, customers, ym, now, until):
         "over_compensation": over_compensation,
         "est_kept": est_kept,
         "estimates": estimates,
-        "fault_hours": fault_cm / 60.0,
-        "planned_hours": planned_cm / 60.0,
+        "fault_hours": fault_customer_minutes_lost / 60.0,
+        "planned_hours": planned_customer_minutes_lost / 60.0,
         "observed_days": observed_days,
     }
 
@@ -1193,11 +1213,11 @@ def national_caidi(outages, until):
     interrupted = sum(outage.customers for outage in faults if outage.start and outage.start >= lo)
     if not interrupted:
         return None
-    return sum(outage.customer_minutes(lo, hi) for outage in faults) / interrupted
+    return sum(outage.customer_minutes_lost(lo, hi) for outage in faults) / interrupted
 
 
-def national_cml(outages, until, ym=None, annualised=True):
-    """Unplanned CML across the whole network.
+def national_minutes_lost(outages, until, ym=None, annualised=True):
+    """Unplanned customer minutes lost across the whole network.
 
     Annualised, this is the number that anchors the site's credibility: it is
     directly comparable to the figure ESB Networks publishes each year, and the
@@ -1210,9 +1230,9 @@ def national_cml(outages, until, ym=None, annualised=True):
         lo, hi = observed_window(ym, until)
     else:
         lo, hi = COLLECTION_START, until
-    total = sum(outage.customer_minutes(lo, hi) for outage in outages if not outage.planned)
-    cml = total / NATIONAL_CUSTOMERS
+    total = sum(outage.customer_minutes_lost(lo, hi) for outage in outages if not outage.planned)
+    minutes_lost = total / NATIONAL_CUSTOMERS
     if not annualised:
-        return cml
+        return minutes_lost
     minutes = max((hi - lo).total_seconds() / 60.0, 1.0)
-    return cml * MINUTES_PER_YEAR / minutes
+    return minutes_lost * MINUTES_PER_YEAR / minutes

@@ -592,20 +592,20 @@ class TestTheHistoryListing(unittest.TestCase):
     def shard_of(self, count):
         return {
             "2026-08": [
-                [
-                    f"o{i}",
-                    "Somewhere",
-                    0,
-                    10,
-                    f"2026-08-{1 + i % 28:02d}T09:00",
-                    f"2026-08-{1 + i % 28:02d}T11:00",
-                    "restored",
-                    "",
-                    [],
-                    [],
-                    None,
-                    0,
-                ]
+                render.Case(
+                    id=f"o{i}",
+                    location="Somewhere",
+                    planned=0,
+                    customers=10,
+                    start=f"2026-08-{1 + i % 28:02d}T09:00",
+                    end=f"2026-08-{1 + i % 28:02d}T11:00",
+                    end_src="restored",
+                    reason="",
+                    chain=[],
+                    updates=[],
+                    est=None,
+                    ongoing=0,
+                )
                 for i in range(count)
             ]
         }
@@ -634,3 +634,19 @@ class TestTheHistoryListing(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestAppFieldNames(unittest.TestCase):
+    def test_the_app_reads_each_array_in_the_order_render_writes_it(self):
+        app = render.SITE_HTML.read_text()
+        for name, row in (
+            ("MONTH_ROW", render.MonthRow),
+            ("NATIONAL_MONTH", render.NationalMonth),
+            ("CASE", render.Case),
+        ):
+            listed = re.search(rf"var {name} = \[(.*?)\];", app, re.S).group(1)
+            self.assertEqual(
+                tuple(re.findall(r'"(\w+)"', listed)),
+                row._fields,
+                f"site.html's {name} has drifted from render.{row.__name__}",
+            )

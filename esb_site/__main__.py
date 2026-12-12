@@ -54,7 +54,7 @@ def main(argv=None) -> int:
 
     render.write(args.out, outages, sa_index, now, until)
 
-    national = model.national_cml(outages, until)
+    national = model.national_minutes_lost(outages, until)
     print(f"built {args.out} from {len(outages)} outages across {len(sa_index.counties)} counties")
     if unplaced:
         print(f"  {unplaced} outage(s) had coordinates too far from any Small Area to place")
@@ -70,7 +70,7 @@ def main(argv=None) -> int:
         )
     print(
         f"  national unplanned rate {national:.1f} CML/yr"
-        f"  (ESB published {model.ESB_NATIONAL_CML} for 2024)"
+        f"  (ESB published {model.ESB_NATIONAL_MINUTES_LOST} for 2024)"
     )
     total, report = render.size_report(args.out)
     print(report)
