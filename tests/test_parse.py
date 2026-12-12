@@ -102,10 +102,10 @@ class TestSchemaChecks(unittest.TestCase):
 
 class TestNormalize(unittest.TestCase):
     def test_restored_outage_is_final(self):
-        n = normalize_detail(detail("restored"))
-        self.assertEqual(n["outage_type"], "Restored")
-        self.assertEqual(n["is_final"], 1)
-        self.assertIsNotNone(n["restore_time_utc"])
+        normalized = normalize_detail(detail("restored"))
+        self.assertEqual(normalized["outage_type"], "Restored")
+        self.assertEqual(normalized["is_final"], 1)
+        self.assertIsNotNone(normalized["restore_time_utc"])
 
     def test_active_outages_are_not_final(self):
         for kind in ("fault", "planned"):
@@ -127,27 +127,29 @@ class TestNormalize(unittest.TestCase):
     def test_a_timestamp_that_is_not_a_string_is_no_timestamp(self):
         # applied live and on every rebuild, so it must not raise
         body = dict(detail("fault"), startTime=202607311000, estRestoreTime=["x"])
-        n = normalize_detail(body)
-        self.assertEqual((n["start_time_utc"], n["est_restore_time_utc"]), (None, None))
+        normalized = normalize_detail(body)
+        self.assertEqual(
+            (normalized["start_time_utc"], normalized["est_restore_time_utc"]), (None, None)
+        )
 
     def test_empty_strings_become_null(self):
-        n = normalize_detail(detail("restored"))
-        self.assertIsNone(n["status_message"])
-        self.assertIsNone(n["planned_outage_reason"])
+        normalized = normalize_detail(detail("restored"))
+        self.assertIsNone(normalized["status_message"])
+        self.assertIsNone(normalized["planned_outage_reason"])
 
     def test_planned_reason_is_kept(self):
-        n = normalize_detail(detail("planned"))
-        self.assertEqual(n["planned_outage_reason"], "CONNECT NEW CUSTOMERS")
+        normalized = normalize_detail(detail("planned"))
+        self.assertEqual(normalized["planned_outage_reason"], "CONNECT NEW CUSTOMERS")
 
     def test_raw_strings_are_always_preserved(self):
-        n = normalize_detail(detail("fault"))
-        self.assertEqual(n["start_time_raw"], detail("fault")["startTime"])
+        normalized = normalize_detail(detail("fault"))
+        self.assertEqual(normalized["start_time_raw"], detail("fault")["startTime"])
 
     def test_survives_a_completely_unexpected_payload(self):
         # Never raise: a parse failure must not cost us the run or the raw log.
-        n = normalize_detail({"outageId": "1"})
-        self.assertEqual(n["outage_id"], "1")
-        self.assertIsNone(n["start_time_utc"])
+        normalized = normalize_detail({"outageId": "1"})
+        self.assertEqual(normalized["outage_id"], "1")
+        self.assertIsNone(normalized["start_time_utc"])
 
 
 if __name__ == "__main__":

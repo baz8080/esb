@@ -66,8 +66,8 @@ class TestHappyPath(PollTestCase):
         client = self.client_with("fault", "planned", "restored")
         self.assertEqual(self.poll(client), alert.EXIT_OK)
 
-        with self.store() as st:
-            stats = st.stats()
+        with self.store() as store:
+            stats = store.stats()
         self.assertEqual(stats["outages"], 3)
         self.assertEqual(stats["detailed"], 3)
         self.assertEqual(stats["final"], 1)
@@ -85,9 +85,9 @@ class TestHappyPath(PollTestCase):
 
     def test_raw_log_records_every_response(self):
         self.poll(self.client_with("fault", "restored"))
-        with self.store() as st:
-            runs = list(st.iter_raw("runs"))
-            obs = list(st.iter_raw("observations"))
+        with self.store() as store:
+            runs = list(store.iter_raw("runs"))
+            obs = list(store.iter_raw("observations"))
         start, end = runs
         self.assertEqual(start["list_body"], make_list(detail("fault"), detail("restored")))
         self.assertEqual(
@@ -118,15 +118,15 @@ class TestFailurePaths(PollTestCase):
             many[2]["outageId"]: AuthError("401 rejected"),
         }
         self.poll(FakeClient(list_body=make_list(*many), details={}, detail_errors=errors))
-        with self.store() as st:
-            row = st.conn.execute("SELECT n_errors, error_summary FROM run").fetchone()
+        with self.store() as store:
+            row = store.conn.execute("SELECT n_errors, error_summary FROM run").fetchone()
         self.assertEqual(row["n_errors"], 3)
         self.assertEqual(row["error_summary"].count("503"), 2)
 
     def test_failures_are_still_recorded_in_the_run_table(self):
         self.poll(FakeClient(list_error=AuthError("401 rejected")))
-        with self.store() as st:
-            row = st.conn.execute("SELECT * FROM run").fetchone()
+        with self.store() as store:
+            row = store.conn.execute("SELECT * FROM run").fetchone()
         self.assertEqual(row["status"], "auth_error")
         self.assertEqual(row["exit_code"], alert.EXIT_AUTH)
 
@@ -142,32 +142,32 @@ class TestFailurePaths(PollTestCase):
         body["brandNewField"] = "surprise"
         client = FakeClient(list_body=make_list(detail("fault")), details={body["outageId"]: body})
         self.poll(client)
-        with self.store() as st:
-            obs = list(st.iter_raw("observations"))
+        with self.store() as store:
+            obs = list(store.iter_raw("observations"))
         self.assertEqual(obs[0]["body"]["brandNewField"], "surprise")
 
     def test_purged_outage_is_normal_and_does_not_fail_the_run(self):
         # 404 between the list call and the detail call is expected behaviour.
         client = FakeClient(list_body=make_list(detail("fault")), details={})
         self.assertEqual(self.poll(client), alert.EXIT_OK)
-        with self.store() as st:
-            row = st.conn.execute("SELECT * FROM outage").fetchone()
-            obs = list(st.iter_raw("observations"))
+        with self.store() as store:
+            row = store.conn.execute("SELECT * FROM outage").fetchone()
+            obs = list(store.iter_raw("observations"))
         # The stub survives with its coordinates from the list response.
         self.assertEqual(row["has_detail"], 0)
         self.assertIsNotNone(row["lat"])
         self.assertEqual(obs[0]["http_status"], 404)
 
-    def synthetic_outages(self, n, failing=0):
+    def synthetic_outages(self, count, failing=0):
         """n distinct live outages, the first `failing` of which error out."""
         template = detail("fault")
         bodies = [
-            dict(template, outageId=str(9000000 + i), location=f"Place {i}") for i in range(n)
+            dict(template, outageId=str(9000000 + i), location=f"Place {i}") for i in range(count)
         ]
         return FakeClient(
             list_body=make_list(*bodies),
-            details={b["outageId"]: b for b in bodies},
-            detail_errors={b["outageId"]: TransientError("boom") for b in bodies[:failing]},
+            details={body["outageId"]: body for body in bodies},
+            detail_errors={body["outageId"]: TransientError("boom") for body in bodies[:failing]},
         )
 
     def test_broad_failure_exits_five(self):
@@ -189,8 +189,8 @@ class TestFailurePaths(PollTestCase):
         self.poll(healthy)
         # All four still needed fetching: none were finalised by the failed run.
         self.assertEqual(len(healthy.detail_calls), 4)
-        with self.store() as st:
-            self.assertEqual(st.stats()["detailed"], 4)
+        with self.store() as store:
+            self.assertEqual(store.stats()["detailed"], 4)
 
     def test_key_dying_mid_run_aborts_immediately(self):
         # No point burning hundreds of guaranteed-failing requests. The key
@@ -382,14 +382,14 @@ class TestLocking(PollTestCase):
             self.assertTrue(acquired)
 
 
-def storm(n=30):
+def storm(count=30):
     """n fault bodies with distinct ids, shaped like ESB's."""
     base = detail("fault")
     bodies = []
-    for i in range(n):
-        b = copy.deepcopy(base)
-        b["outageId"] = str(3000000 + i)
-        bodies.append(b)
+    for i in range(count):
+        body = copy.deepcopy(base)
+        body["outageId"] = str(3000000 + i)
+        bodies.append(body)
     return bodies
 
 
@@ -404,30 +404,34 @@ def storm_client(bodies, budget):
                 os.kill(os.getpid(), signal.SIGTERM)
             return super().get_outage_detail(outage_id)
 
-    return StormClient(list_body=make_list(*bodies), details={b["outageId"]: b for b in bodies})
+    return StormClient(
+        list_body=make_list(*bodies), details={body["outageId"]: body for body in bodies}
+    )
 
 
 class TestStorm(PollTestCase):
     """A storm lists more than one run can fetch. Simulated on 30 outages with
     a run stopped after ten, as the service timeout stops a real one."""
 
-    N, BUDGET = 30, 10
+    LISTED, BUDGET = 30, 10
 
     def ranked(self, listed, fetched=()):
         """ids_needing_detail over `listed` bodies after `fetched` have detail."""
         from esb_outages.parse import normalize_detail
 
-        with self.store() as st:
-            st.apply_list("2026-09-06T10:00:00Z", make_list(*listed)["outageMessage"])
-            for b in fetched:
-                st.apply_detail("2026-09-06T10:00:01Z", normalize_detail(b))
-            return st.ids_needing_detail(
-                [b["outageId"] for b in listed], now="2026-09-06T10:30:00Z"
+        with self.store() as store:
+            store.apply_list("2026-09-06T10:00:00Z", make_list(*listed)["outageMessage"])
+            for body in fetched:
+                store.apply_detail("2026-09-06T10:00:01Z", normalize_detail(body))
+            return store.ids_needing_detail(
+                [body["outageId"] for body in listed], now="2026-09-06T10:30:00Z"
             )
 
     def test_never_fetched_outages_go_before_rechecks(self):
-        a, b = storm(2)
-        self.assertEqual(self.ranked([a, b], fetched=[a]), [b["outageId"], a["outageId"]])
+        first, second = storm(2)
+        self.assertEqual(
+            self.ranked([first, second], fetched=[first]), [second["outageId"], first["outageId"]]
+        )
 
     def test_the_purge_clock_outranks_a_live_outage_never_seen(self):
         """ESB purges a few hours after restoration and not before: a live
@@ -443,26 +447,30 @@ class TestStorm(PollTestCase):
         )
 
     def test_a_run_cut_short_records_itself_and_the_next_run_carries_on(self):
-        bodies = storm(self.N)
+        bodies = storm(self.LISTED)
         fetched = []
         for _ in range(3):
-            c = storm_client(bodies, self.BUDGET)
-            self.assertEqual(self.poll(c), alert.EXIT_OK)
-            fetched.append(set(c.detail_calls))
+            client = storm_client(bodies, self.BUDGET)
+            self.assertEqual(self.poll(client), alert.EXIT_OK)
+            fetched.append(set(client.detail_calls))
         # each run fetched only outages no earlier run had, and three runs
         # covered the whole list
         self.assertEqual([len(f) for f in fetched], [self.BUDGET] * 3)
-        self.assertEqual(len(set().union(*fetched)), self.N)
-        with self.store() as st:
+        self.assertEqual(len(set().union(*fetched)), self.LISTED)
+        with self.store() as store:
             statuses = [
                 r["status"]
-                for r in st.conn.execute("SELECT status FROM run ORDER BY started_at_utc, run_id")
+                for r in store.conn.execute(
+                    "SELECT status FROM run ORDER BY started_at_utc, run_id"
+                )
             ]
-            have = st.conn.execute("SELECT COUNT(*) FROM outage WHERE has_detail = 1").fetchone()[0]
+            have = store.conn.execute(
+                "SELECT COUNT(*) FROM outage WHERE has_detail = 1"
+            ).fetchone()[0]
         # every run still had re-checks queued behind the new ones when the
         # stop landed, and every outage was captured by the third
         self.assertEqual(statuses, ["cut_short"] * 3)
-        self.assertEqual(have, self.N)
+        self.assertEqual(have, self.LISTED)
 
     def test_the_stop_is_not_an_alarm(self):
         received = []
@@ -479,13 +487,16 @@ class TestStorm(PollTestCase):
         clock is what normally ends a storm run. A budget of nothing still
         fetches once, so progress is never zero."""
         bodies = storm(6)
-        c = FakeClient(list_body=make_list(*bodies), details={b["outageId"]: b for b in bodies})
-        self.assertEqual(
-            quietly(run_poll, self.data_dir, client=c, delay_ms=0, budget_s=0)[0], alert.EXIT_OK
+        client = FakeClient(
+            list_body=make_list(*bodies), details={body["outageId"]: body for body in bodies}
         )
-        self.assertEqual(len(c.detail_calls), 1)
-        with self.store() as st:
-            row = st.conn.execute("SELECT status, n_detail_fetched FROM run").fetchone()
+        self.assertEqual(
+            quietly(run_poll, self.data_dir, client=client, delay_ms=0, budget_s=0)[0],
+            alert.EXIT_OK,
+        )
+        self.assertEqual(len(client.detail_calls), 1)
+        with self.store() as store:
+            row = store.conn.execute("SELECT status, n_detail_fetched FROM run").fetchone()
         self.assertEqual((row["status"], row["n_detail_fetched"]), ("cut_short", 1))
 
     def test_each_detail_is_committed_as_it_lands(self):
@@ -505,7 +516,11 @@ class TestStorm(PollTestCase):
                 other.close()
                 return super().get_outage_detail(outage_id)
 
-        self.poll(Peeking(list_body=make_list(*bodies), details={b["outageId"]: b for b in bodies}))
+        self.poll(
+            Peeking(
+                list_body=make_list(*bodies), details={body["outageId"]: body for body in bodies}
+            )
+        )
         self.assertEqual(seen, list(range(6)))
 
     def test_the_handler_is_gone_after_the_run(self):
@@ -728,7 +743,7 @@ class TestTheBackstop(unittest.TestCase):
             return 3 * timeout
 
         attempts = esb_client.DEFAULT_RETRIES
-        backoff = sum(2**n + 1 for n in range(attempts - 1))
+        backoff = sum(2**count + 1 for count in range(attempts - 1))
         fetch = attempts * request(esb_client.DEFAULT_TIMEOUT) + backoff
         webhook_then_ping = 2 * request(alert.DELIVERY_TIMEOUT_S)
         backstop = self.setting("esb-outages.service", "TimeoutStartSec")

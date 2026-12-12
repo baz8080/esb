@@ -90,9 +90,9 @@ class TestWhichAreasGetOne(unittest.TestCase):
         file changes shape these move, and the choice deserves re-making rather
         than inheriting."""
         codes = {}
-        with open(SA_TOWNS_PATH, newline="", encoding="utf-8") as fh:
-            for r in csv.DictReader(fh):
-                codes.setdefault(r["town_code"], (r["town_name"], r["town_county"]))
+        with open(SA_TOWNS_PATH, newline="", encoding="utf-8") as towns_file:
+            for row in csv.DictReader(towns_file):
+                codes.setdefault(row["town_code"], (row["town_name"], row["town_county"]))
         self.assertEqual(len(codes), 3717)
         self.assertEqual(sum(1 for c in codes if model.area_has_page(c)), 904)
         self.assertEqual(sum(1 for c in codes if c.startswith("ed:")), 2808)
@@ -105,9 +105,9 @@ class TestWhichAreasGetOne(unittest.TestCase):
         """A code is not a filename, so the path is keyed on county and name;
         name alone repeats across counties."""
         codes = {}
-        with open(SA_TOWNS_PATH, newline="", encoding="utf-8") as fh:
-            for r in csv.DictReader(fh):
-                codes.setdefault(r["town_code"], (r["town_name"], r["town_county"]))
+        with open(SA_TOWNS_PATH, newline="", encoding="utf-8") as towns_file:
+            for row in csv.DictReader(towns_file):
+                codes.setdefault(row["town_code"], (row["town_name"], row["town_county"]))
         paths = [
             render.area_path(county, name)
             for code, (name, county) in codes.items()

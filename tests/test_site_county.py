@@ -232,19 +232,19 @@ class TestTheCompensationColumn(CountyPageCase):
 class TestTheEstimateColumn(CountyPageCase):
     """The share of ESB's first estimates kept, beside the share back in four hours."""
 
-    def restored(self, i, restore):
+    def restored(self, number, restore):
         # distinct places and starts, or the merge folds them into one event
         self.observe(
             detail(
-                str(i),
+                str(number),
                 outageType="Restored",
-                location=f"Place{i}",
-                point={"c": f"53.3{i}858,-6.27098"},
-                startTime=f"1{i}/08/2026 09:00",
-                estRestoreTime=f"1{i}/08/2026 13:00",
-                restoreTime=f"1{i}/08/2026 {restore}",
+                location=f"Place{number}",
+                point={"c": f"53.3{number}858,-6.27098"},
+                startTime=f"1{number}/08/2026 09:00",
+                estRestoreTime=f"1{number}/08/2026 13:00",
+                restoreTime=f"1{number}/08/2026 {restore}",
             ),
-            datetime(2026, 8, 10 + i, 14, 0, tzinfo=UTC),
+            datetime(2026, 8, 10 + number, 14, 0, tzinfo=UTC),
         )
 
     def test_the_share_is_per_outage_and_five_is_enough_to_show(self):
@@ -276,16 +276,16 @@ class TestTheEstimateColumn(CountyPageCase):
 class TestWhereFaultsKeepHappening(CountyPageCase):
     """The county page ranks ESB's fault locations; nothing else on the site does."""
 
-    def fault(self, i, location, **over):
+    def fault(self, number, location, **over):
         self.observe(
             detail(
-                str(i),
+                str(number),
                 location=location,
-                point={"c": f"53.3{i % 10}858,-6.27098"},
-                startTime=f"{1 + i:02d}/08/2026 09:00",
+                point={"c": f"53.3{number % 10}858,-6.27098"},
+                startTime=f"{1 + number:02d}/08/2026 09:00",
                 **over,
             ),
-            datetime(2026, 8, 1 + i, 10, 0, tzinfo=UTC),
+            datetime(2026, 8, 1 + number, 10, 0, tzinfo=UTC),
         )
 
     def spots(self):
@@ -593,7 +593,7 @@ class TestTheHistoryListing(unittest.TestCase):
     """A hand-made shard: the rule under test is a count, and building a
     thousand outages through the store would say nothing extra about it."""
 
-    def shard_of(self, n):
+    def shard_of(self, count):
         return {
             "2026-08": [
                 [
@@ -610,15 +610,15 @@ class TestTheHistoryListing(unittest.TestCase):
                     None,
                     0,
                 ]
-                for i in range(n)
+                for i in range(count)
             ]
         }
 
-    def page_for(self, n):
+    def page_for(self, count):
         index = model.SmallAreaIndex.load()
         now = datetime(2026, 8, 31, tzinfo=UTC)
         data, _, months, _ = render.build([], index, now, now)
-        return render.county_page("Dublin", data, self.shard_of(n), months, now, index.counties)
+        return render.county_page("Dublin", data, self.shard_of(count), months, now, index.counties)
 
     def test_a_short_county_shows_everything_and_says_nothing_about_more(self):
         page = self.page_for(3)

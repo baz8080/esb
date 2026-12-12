@@ -147,19 +147,19 @@ class TestPlacement(SiteModelCase):
 
 class TestClassification(SiteModelCase):
     def test_restored_does_not_erase_that_it_was_a_fault(self):
-        t = datetime(2026, 8, 10, 10, tzinfo=UTC)
-        self.observe(detail("1"), t)
+        first_poll = datetime(2026, 8, 10, 10, tzinfo=UTC)
+        self.observe(detail("1"), first_poll)
         self.observe(
             detail("1", outageType="Restored", restoreTime="10/08/2026 12:30"),
-            t + timedelta(minutes=30),
+            first_poll + timedelta(minutes=30),
         )
         outages, _, _ = self.load()
         self.assertFalse(outages[0].planned)
         self.assertEqual(outages[0].end_src, "restored")
 
     def test_planned_stays_planned_and_never_reports_a_restore(self):
-        t = datetime(2026, 8, 10, 10, tzinfo=UTC)
-        self.observe(detail("1", outageType="Planned"), t)
+        first_poll = datetime(2026, 8, 10, 10, tzinfo=UTC)
+        self.observe(detail("1", outageType="Planned"), first_poll)
         outages, _, _ = self.load()
         self.assertTrue(outages[0].planned)
         self.assertNotEqual(outages[0].end_src, "restored")
@@ -167,14 +167,14 @@ class TestClassification(SiteModelCase):
 
 class TestEndTime(SiteModelCase):
     def test_real_restore_time_wins(self):
-        t = datetime(2026, 8, 10, 10, tzinfo=UTC)
-        self.observe(detail("1", outageType="Restored", restoreTime="10/08/2026 11:45"), t)
+        first_poll = datetime(2026, 8, 10, 10, tzinfo=UTC)
+        self.observe(detail("1", outageType="Restored", restoreTime="10/08/2026 11:45"), first_poll)
         outages, _, _ = self.load()
-        o = outages[0]
-        self.assertEqual(o.end_src, "restored")
-        self.assertTrue(o.end_known)
+        outage = outages[0]
+        self.assertEqual(outage.end_src, "restored")
+        self.assertTrue(outage.end_known)
         # 11:45 Dublin in August is 10:45 UTC.
-        self.assertEqual(o.end, datetime(2026, 8, 10, 10, 45, tzinfo=UTC))
+        self.assertEqual(outage.end, datetime(2026, 8, 10, 10, 45, tzinfo=UTC))
 
     def test_estimate_is_used_when_it_precedes_the_last_sighting(self):
         # Seen at 09:30 and 14:00 UTC, estimated back at 13:00 Dublin = 12:00 UTC,
@@ -183,17 +183,17 @@ class TestEndTime(SiteModelCase):
         self.observe(detail("1"), datetime(2026, 8, 10, 14, 0, tzinfo=UTC))
         self.poll(datetime(2026, 8, 10, 15, 0, tzinfo=UTC))
         outages, _, _ = self.load()
-        o = outages[0]
-        self.assertEqual(o.end_src, "estimated")
-        self.assertEqual(o.end, datetime(2026, 8, 10, 12, 0, tzinfo=UTC))
+        outage = outages[0]
+        self.assertEqual(outage.end_src, "estimated")
+        self.assertEqual(outage.end, datetime(2026, 8, 10, 12, 0, tzinfo=UTC))
 
     def test_last_sighting_wins_when_it_precedes_the_estimate(self):
         # Dropped out of the feed at 09:30 UTC, long before its 12:00 estimate.
         self.observe(detail("1"), datetime(2026, 8, 10, 9, 30, tzinfo=UTC))
         outages, _, _ = self.load()
-        o = outages[0]
-        self.assertEqual(o.end_src, "listed")
-        self.assertEqual(o.end, datetime(2026, 8, 10, 9, 30, tzinfo=UTC))
+        outage = outages[0]
+        self.assertEqual(outage.end_src, "listed")
+        self.assertEqual(outage.end, datetime(2026, 8, 10, 9, 30, tzinfo=UTC))
 
     def test_an_estimate_before_the_start_is_not_an_estimate(self):
         """Falling back rather than clamping: clamping made the outage zero-length."""
@@ -202,17 +202,17 @@ class TestEndTime(SiteModelCase):
             datetime(2026, 8, 10, 9, 30, tzinfo=UTC),
         )
         outages, _, _ = self.load()
-        o = outages[0]
-        self.assertEqual(o.end_src, "listed")
-        self.assertGreaterEqual(o.end, o.start)
-        self.assertEqual(o.minutes, 90.0)
+        outage = outages[0]
+        self.assertEqual(outage.end_src, "listed")
+        self.assertGreaterEqual(outage.end, outage.start)
+        self.assertEqual(outage.minutes, 90.0)
 
 
 class TestUpdates(SiteModelCase):
     def test_an_outage_that_never_changes_has_one_update(self):
-        t = datetime(2026, 8, 10, 10, tzinfo=UTC)
+        first_poll = datetime(2026, 8, 10, 10, tzinfo=UTC)
         for i in range(5):
-            self.observe(detail("1"), t + timedelta(minutes=30 * i))
+            self.observe(detail("1"), first_poll + timedelta(minutes=30 * i))
         outages, _, _ = self.load()
         self.assertEqual(len(outages[0].updates), 1)
 
@@ -223,11 +223,11 @@ class TestUpdates(SiteModelCase):
         updates a few seconds apart, which inflated the count on a third of all
         outages.
         """
-        t = datetime(2026, 8, 10, 10, tzinfo=UTC)
-        self.observe(detail("1"), t)
+        first_poll = datetime(2026, 8, 10, 10, tzinfo=UTC)
+        self.observe(detail("1"), first_poll)
         body = detail("1", outageType="Restored", restoreTime="10/08/2026 12:30")
         item = {"i": "1", "t": "Restored", "p": body["point"]}
-        later = t + timedelta(minutes=30)
+        later = first_poll + timedelta(minutes=30)
         self.store.apply_list(iso(later), [item])
         self.store.apply_detail(iso(later + timedelta(seconds=4)), normalize_detail(body))
         outages, _, _ = self.load()
@@ -236,41 +236,47 @@ class TestUpdates(SiteModelCase):
     def test_runs_close_together_do_not_slide_the_window(self):
         # Hand-run polls ten minutes apart: 00 and 10 are one run's worth,
         # 20 and 30 the next. The window used to slide and fold all four.
-        t = datetime(2026, 8, 10, 8, tzinfo=UTC)
-        self.observe(detail("1", numCustAffected=100), t)
-        later = t + timedelta(hours=2)
-        for i, n in enumerate((90, 80, 70, 60)):
-            self.observe(detail("1", numCustAffected=n), later + timedelta(minutes=10 * i))
+        first_poll = datetime(2026, 8, 10, 8, tzinfo=UTC)
+        self.observe(detail("1", numCustAffected=100), first_poll)
+        later = first_poll + timedelta(hours=2)
+        for i, customers in enumerate((90, 80, 70, 60)):
+            self.observe(detail("1", numCustAffected=customers), later + timedelta(minutes=10 * i))
         outages, _, _ = self.load()
         self.assertEqual([u.customers for u in outages[0].updates], [100, 80, 60])
 
     def test_the_merged_timeline_does_not_slide_the_window_either(self):
-        t = datetime(2026, 8, 10, 10, tzinfo=UTC)
-        at = [t + timedelta(minutes=10 * i) for i in range(4)]
+        first_poll = datetime(2026, 8, 10, 10, tzinfo=UTC)
+        at = [first_poll + timedelta(minutes=10 * i) for i in range(4)]
         members = [SimpleNamespace(updates=[SimpleNamespace(at=a)]) for a in at]
         segments = [(a, a + timedelta(minutes=10), 400 - 100 * i) for i, a in enumerate(at)]
         updates = model._envelope_updates(members, segments, at[-1], "listed", False)
         self.assertEqual([u.at for u in updates], [at[1], at[3]])
 
     def test_customer_count_changes_are_updates(self):
-        t = datetime(2026, 8, 10, 10, tzinfo=UTC)
-        for i, n in enumerate((100, 80, 40)):
-            self.observe(detail("1", numCustAffected=n), t + timedelta(minutes=30 * i))
+        first_poll = datetime(2026, 8, 10, 10, tzinfo=UTC)
+        for i, customers in enumerate((100, 80, 40)):
+            self.observe(
+                detail("1", numCustAffected=customers), first_poll + timedelta(minutes=30 * i)
+            )
         outages, _, _ = self.load()
         self.assertEqual([u.customers for u in outages[0].updates], [100, 80, 40])
 
     def test_status_message_noise_is_not_an_update(self):
         """statusMessage has five distinct values and unstable whitespace."""
-        t = datetime(2026, 8, 10, 10, tzinfo=UTC)
-        self.observe(detail("1", statusMessage="We apologise."), t)
-        self.observe(detail("1", statusMessage="We  apologise."), t + timedelta(minutes=30))
+        first_poll = datetime(2026, 8, 10, 10, tzinfo=UTC)
+        self.observe(detail("1", statusMessage="We apologise."), first_poll)
+        self.observe(
+            detail("1", statusMessage="We  apologise."), first_poll + timedelta(minutes=30)
+        )
         outages, _, _ = self.load()
         self.assertEqual(len(outages[0].updates), 1)
 
     def test_coordinate_refinement_is_not_an_update(self):
-        t = datetime(2026, 8, 10, 10, tzinfo=UTC)
-        self.observe(detail("1"), t)
-        self.observe(detail("1", point={"c": "53.36861,-6.27101"}), t + timedelta(minutes=30))
+        first_poll = datetime(2026, 8, 10, 10, tzinfo=UTC)
+        self.observe(detail("1"), first_poll)
+        self.observe(
+            detail("1", point={"c": "53.36861,-6.27101"}), first_poll + timedelta(minutes=30)
+        )
         outages, _, _ = self.load()
         self.assertEqual(len(outages[0].updates), 1)
 
@@ -282,11 +288,11 @@ class TestCustomerMinutes(SiteModelCase):
         Multiplying the final count by the whole duration would say 80, and the
         first count by the whole duration would say 200.
         """
-        t = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)  # 10:00 Dublin
-        self.observe(detail("1", numCustAffected=100, startTime="10/08/2026 10:00"), t)
+        first_poll = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)  # 10:00 Dublin
+        self.observe(detail("1", numCustAffected=100, startTime="10/08/2026 10:00"), first_poll)
         self.observe(
             detail("1", numCustAffected=40, startTime="10/08/2026 10:00"),
-            t + timedelta(hours=1),
+            first_poll + timedelta(hours=1),
         )
         self.observe(
             detail(
@@ -296,20 +302,20 @@ class TestCustomerMinutes(SiteModelCase):
                 outageType="Restored",
                 restoreTime="10/08/2026 12:00",
             ),
-            t + timedelta(hours=2),
+            first_poll + timedelta(hours=2),
         )
         outages, _, _ = self.load()
-        o = outages[0]
+        outage = outages[0]
         lo = datetime(2026, 8, 1, tzinfo=UTC)
-        self.assertAlmostEqual(o.customer_minutes(lo, NOW) / 60.0, 140.0, places=3)
+        self.assertAlmostEqual(outage.customer_minutes(lo, NOW) / 60.0, 140.0, places=3)
 
     def test_nothing_accrues_outside_the_window(self):
-        t = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
-        self.observe(detail("1"), t)
+        first_poll = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
+        self.observe(detail("1"), first_poll)
         outages, _, _ = self.load()
-        o = outages[0]
+        outage = outages[0]
         after = datetime(2026, 8, 11, tzinfo=UTC)
-        self.assertEqual(o.customer_minutes(after, NOW), 0.0)
+        self.assertEqual(outage.customer_minutes(after, NOW), 0.0)
 
 
 class TestEventMerging(SiteModelCase):
@@ -317,9 +323,9 @@ class TestEventMerging(SiteModelCase):
 
     def split_fault(self):
         # One event: 900 customers off at 10:00 Dublin, restored in two stages.
-        t = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
+        first_poll = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
         common = {"location": "Glasnevin", "startTime": "10/08/2026 10:00"}
-        self.observe(detail("1", numCustAffected=900, **common), t)
+        self.observe(detail("1", numCustAffected=900, **common), first_poll)
         self.observe(
             detail(
                 "1",
@@ -328,7 +334,7 @@ class TestEventMerging(SiteModelCase):
                 restoreTime="10/08/2026 11:00",
                 **common,
             ),
-            t + timedelta(hours=1),
+            first_poll + timedelta(hours=1),
         )
         self.observe(
             detail(
@@ -338,7 +344,7 @@ class TestEventMerging(SiteModelCase):
                 restoreTime="10/08/2026 12:00",
                 **common,
             ),
-            t + timedelta(hours=2),
+            first_poll + timedelta(hours=2),
         )
 
     def test_ids_sharing_a_location_and_start_are_one_event(self):
@@ -356,10 +362,10 @@ class TestEventMerging(SiteModelCase):
     def test_the_event_ends_when_its_last_section_returns(self):
         self.split_fault()
         outages, _, _ = self.load()
-        o = outages[0]
-        self.assertEqual(o.end, datetime(2026, 8, 10, 11, 0, tzinfo=UTC))
-        self.assertEqual(o.end_src, "restored")
-        self.assertEqual(o.minutes, 120.0)
+        outage = outages[0]
+        self.assertEqual(outage.end, datetime(2026, 8, 10, 11, 0, tzinfo=UTC))
+        self.assertEqual(outage.end_src, "restored")
+        self.assertEqual(outage.minutes, 120.0)
 
     def test_customer_minutes_use_the_decaying_envelope(self):
         """900 off for an hour, then 400 for an hour: 1300 customer-hours."""
@@ -370,14 +376,14 @@ class TestEventMerging(SiteModelCase):
 
     def test_a_record_lingering_past_a_confirmed_restore_does_not_downgrade_it(self):
         """The feed leaves a Fault row up briefly after the last section is back."""
-        t = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
+        first_poll = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
         common = {"location": "Glasnevin", "startTime": "10/08/2026 10:00"}
         self.observe(
             detail("1", outageType="Restored", restoreTime="10/08/2026 11:00", **common),
-            t + timedelta(hours=1),
+            first_poll + timedelta(hours=1),
         )
         # A second id still showing as a fault five minutes later.
-        self.observe(detail("2", **common), t + timedelta(hours=1, minutes=5))
+        self.observe(detail("2", **common), first_poll + timedelta(hours=1, minutes=5))
         outages, _, _ = self.load()
         self.assertEqual(outages[0].end_src, "restored")
         self.assertEqual(outages[0].end, datetime(2026, 8, 10, 10, 0, tzinfo=UTC))
@@ -385,14 +391,14 @@ class TestEventMerging(SiteModelCase):
     def test_a_lingering_record_does_not_make_a_restored_event_ongoing(self):
         """any() over the members called this event both restored and still
         out, and held it out of the grade until the sibling was purged."""
-        t = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
+        first_poll = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
         common = {"location": "Glasnevin", "startTime": "10/08/2026 10:00"}
         self.observe(
             detail("1", outageType="Restored", restoreTime="10/08/2026 11:00", **common),
-            t + timedelta(hours=1),
+            first_poll + timedelta(hours=1),
         )
-        self.observe(detail("2", **common), t + timedelta(hours=1, minutes=5))
-        self.poll(t + timedelta(hours=1, minutes=5), n_listed=1)
+        self.observe(detail("2", **common), first_poll + timedelta(hours=1, minutes=5))
+        self.poll(first_poll + timedelta(hours=1, minutes=5), n_listed=1)
         outages, _, _ = self.load()
         self.assertEqual(outages[0].end_src, "restored")
         self.assertFalse(outages[0].ongoing)
@@ -401,51 +407,52 @@ class TestEventMerging(SiteModelCase):
     def test_a_live_event_borrows_a_siblings_estimate_when_its_ender_has_none(self):
         """The ender is the record still listed latest, and it need not be the
         one ESB put a time on. "No estimate published" would be false."""
-        t = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
+        first_poll = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
         common = {"location": "Glasnevin", "startTime": "10/08/2026 10:00"}
-        self.observe(detail("1", estRestoreTime="10/08/2026 10:30", **common), t)
+        self.observe(detail("1", estRestoreTime="10/08/2026 10:30", **common), first_poll)
         self.observe(
-            detail("1", estRestoreTime="10/08/2026 10:30", **common), t + timedelta(hours=1)
+            detail("1", estRestoreTime="10/08/2026 10:30", **common),
+            first_poll + timedelta(hours=1),
         )
-        self.observe(detail("2", estRestoreTime="", **common), t + timedelta(hours=1))
-        self.poll(t + timedelta(hours=1), n_listed=2)
+        self.observe(detail("2", estRestoreTime="", **common), first_poll + timedelta(hours=1))
+        self.poll(first_poll + timedelta(hours=1), n_listed=2)
         outages, _, _ = self.load()
-        o = outages[0]
-        self.assertTrue(o.ongoing)
-        self.assertEqual(o.end_src, "listed")
-        self.assertEqual(o.est, datetime(2026, 8, 10, 9, 30, tzinfo=UTC))
-        self.assertEqual(render.case_record(o)[10], "2026-08-10T09:30")
+        outage = outages[0]
+        self.assertTrue(outage.ongoing)
+        self.assertEqual(outage.end_src, "listed")
+        self.assertEqual(outage.est, datetime(2026, 8, 10, 9, 30, tzinfo=UTC))
+        self.assertEqual(render.case_record(outage)[10], "2026-08-10T09:30")
 
     def test_different_locations_are_not_merged(self):
-        t = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
-        self.observe(detail("1", location="Glasnevin"), t)
-        self.observe(detail("2", location="Santry"), t)
+        first_poll = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
+        self.observe(detail("1", location="Glasnevin"), first_poll)
+        self.observe(detail("2", location="Santry"), first_poll)
         outages, _, _ = self.load()
         self.assertEqual(len(outages), 2)
 
     def test_a_fault_and_a_planned_outage_are_never_merged(self):
-        t = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
-        self.observe(detail("1", outageType="Fault"), t)
-        self.observe(detail("2", outageType="Planned"), t)
+        first_poll = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
+        self.observe(detail("1", outageType="Fault"), first_poll)
+        self.observe(detail("2", outageType="Planned"), first_poll)
         outages, _, _ = self.load()
         self.assertEqual(len(outages), 2)
 
     def test_planned_sections_listed_before_they_begin_still_merge(self):
         # A staged job announced in advance: neither record has a segment yet,
         # and the envelope over nothing crashed the whole build.
-        t = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
+        first_poll = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
         common = {"outageType": "Planned", "startTime": "12/08/2026 09:00"}
-        self.observe(detail("1", **common), t)
-        self.observe(detail("2", **common), t)
-        self.poll(t, n_listed=2)
+        self.observe(detail("1", **common), first_poll)
+        self.observe(detail("2", **common), first_poll)
+        self.poll(first_poll, n_listed=2)
         outages, _, _ = self.load()
         self.assertEqual(len(outages), 1)
         self.assertEqual(outages[0].customers, 0)
 
     def test_the_envelope_is_not_bridged_across_an_hour_nobody_was_off(self):
-        t = datetime(2026, 8, 10, 10, 0, tzinfo=UTC)
+        first_poll = datetime(2026, 8, 10, 10, 0, tzinfo=UTC)
         common = {"location": "Glasnevin", "startTime": "10/08/2026 11:00"}
-        self.observe(detail("1", numCustAffected=100, **common), t)
+        self.observe(detail("1", numCustAffected=100, **common), first_poll)
         self.observe(
             detail(
                 "1",
@@ -454,10 +461,10 @@ class TestEventMerging(SiteModelCase):
                 restoreTime="10/08/2026 12:00",
                 **common,
             ),
-            t + timedelta(hours=1),
+            first_poll + timedelta(hours=1),
         )
-        self.observe(detail("2", numCustAffected=0, **common), t)
-        self.observe(detail("2", numCustAffected=100, **common), t + timedelta(hours=2))
+        self.observe(detail("2", numCustAffected=0, **common), first_poll)
+        self.observe(detail("2", numCustAffected=100, **common), first_poll + timedelta(hours=2))
         self.observe(
             detail(
                 "2",
@@ -466,19 +473,19 @@ class TestEventMerging(SiteModelCase):
                 restoreTime="10/08/2026 14:00",
                 **common,
             ),
-            t + timedelta(hours=3),
+            first_poll + timedelta(hours=3),
         )
         outages, _, _ = self.load()
         self.assertEqual(len(outages), 1)
-        day = (t, t + timedelta(days=1))
+        day = (first_poll, first_poll + timedelta(days=1))
         self.assertEqual(outages[0].customer_minutes(*day), 100 * 120)
 
     def test_the_merged_timeline_reports_customers_still_off(self):
         """Not one line per restored section, which says nothing to a reader."""
         self.split_fault()
         outages, _, _ = self.load()
-        o = outages[0]
-        rows = model.timeline(o.start, o.end, o.end_src, o.segments)
+        outage = outages[0]
+        rows = model.timeline(outage.start, outage.end, outage.end_src, outage.segments)
         self.assertEqual(
             [(k, n) for k, _, n in rows],
             [("began", 900), ("update", 400), ("restored", None)],
@@ -493,7 +500,7 @@ class TestEventMerging(SiteModelCase):
         the two patterns apart, which is why the merge key is the start time
         rather than a tolerance around it. See notes/grading.md.
         """
-        t = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
+        first_poll = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
         self.observe(
             detail(
                 "1",
@@ -502,7 +509,7 @@ class TestEventMerging(SiteModelCase):
                 outageType="Restored",
                 restoreTime="10/08/2026 11:00",
             ),
-            t + timedelta(hours=2),
+            first_poll + timedelta(hours=2),
         )
         self.observe(
             detail(
@@ -512,11 +519,11 @@ class TestEventMerging(SiteModelCase):
                 outageType="Restored",
                 restoreTime="10/08/2026 11:30",
             ),
-            t + timedelta(hours=3),
+            first_poll + timedelta(hours=3),
         )
         outages, _, _ = self.load()
         self.assertEqual(len(outages), 2)
-        self.assertEqual([o.minutes for o in outages], [60.0, 29.0])
+        self.assertEqual([outage.minutes for outage in outages], [60.0, 29.0])
 
     def test_sections_in_different_counties_stay_apart(self):
         """One fault straddling a county boundary is one row per county.
@@ -524,33 +531,33 @@ class TestEventMerging(SiteModelCase):
         Merging would hand one county's customers to its neighbour, and each
         county's page has to carry the customers actually in it.
         """
-        t = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
+        first_poll = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
         common = {"location": "Little Bray", "startTime": "10/08/2026 10:00"}
-        self.observe(detail("1", point={"c": "53.20873,-6.12507"}, **common), t)
-        self.observe(detail("2", point={"c": "53.22514,-6.13477"}, **common), t)
+        self.observe(detail("1", point={"c": "53.20873,-6.12507"}, **common), first_poll)
+        self.observe(detail("2", point={"c": "53.22514,-6.13477"}, **common), first_poll)
         outages, _, _ = self.load()
-        self.assertEqual({o.county for o in outages}, {"Wicklow", "Dublin"})
+        self.assertEqual({outage.county for outage in outages}, {"Wicklow", "Dublin"})
         self.assertEqual(len(outages), 2)
 
     def test_the_national_row_counts_a_county_line_event_once(self):
-        t = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
+        first_poll = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
         common = {"location": "Little Bray", "startTime": "10/08/2026 10:00"}
-        self.observe(detail("1", point={"c": "53.20873,-6.12507"}, **common), t)
-        self.observe(detail("2", point={"c": "53.22514,-6.13477"}, **common), t)
-        self.poll(t + timedelta(days=2))
+        self.observe(detail("1", point={"c": "53.20873,-6.12507"}, **common), first_poll)
+        self.observe(detail("2", point={"c": "53.22514,-6.13477"}, **common), first_poll)
+        self.poll(first_poll + timedelta(days=2))
         outages, _, index = self.load()
         data = render.build(outages, index, NOW, self.until)[0]
         faults, planned = data["national"]["2026-08"][1:3]
         self.assertEqual((faults, planned), (1, 0))
 
     def test_namesakes_in_distant_counties_are_two_events(self):
-        t = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
+        first_poll = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
         common = {"location": "Newtown", "startTime": "10/08/2026 10:00"}
-        self.observe(detail("1", point={"c": "53.36858,-6.27098"}, **common), t)
-        self.observe(detail("2", point={"c": "51.89851,-8.47561"}, **common), t)
-        self.poll(t + timedelta(days=2))
+        self.observe(detail("1", point={"c": "53.36858,-6.27098"}, **common), first_poll)
+        self.observe(detail("2", point={"c": "51.89851,-8.47561"}, **common), first_poll)
+        self.poll(first_poll + timedelta(days=2))
         outages, _, index = self.load()
-        self.assertEqual({o.county for o in outages}, {"Dublin", "Cork"})
+        self.assertEqual({outage.county for outage in outages}, {"Dublin", "Cork"})
         data = render.build(outages, index, NOW, self.until)[0]
         self.assertEqual(data["national"]["2026-08"][1], 2)
 
@@ -567,17 +574,17 @@ class TestEventMerging(SiteModelCase):
             datetime(2026, 8, 10, 10, 0, tzinfo=UTC),
         )
         outages, _, _ = self.load()
-        o = outages[0]
-        self.assertEqual(o.updates[0].kind, "Restored")
-        self.assertEqual(o.minutes, 30.0)
-        self.assertFalse(o.planned)
+        outage = outages[0]
+        self.assertEqual(outage.updates[0].kind, "Restored")
+        self.assertEqual(outage.minutes, 30.0)
+        self.assertFalse(outage.planned)
 
 
 class TestRepeatChains(SiteModelCase):
     """Same spot, failing again shortly after being restored."""
 
     def chain_of(self, *windows):
-        t = datetime(2026, 8, 10, 6, 0, tzinfo=UTC)
+        first_poll = datetime(2026, 8, 10, 6, 0, tzinfo=UTC)
         for i, (start, end) in enumerate(windows):
             self.observe(
                 detail(
@@ -587,7 +594,7 @@ class TestRepeatChains(SiteModelCase):
                     outageType="Restored",
                     restoreTime=end,
                 ),
-                t + timedelta(hours=6 + i),
+                first_poll + timedelta(hours=6 + i),
             )
         return self.load()[0]
 
@@ -598,21 +605,21 @@ class TestRepeatChains(SiteModelCase):
             ("10/08/2026 11:25", "10/08/2026 11:40"),
         )
         self.assertEqual(len(outages), 3)
-        self.assertEqual([o.chain for o in outages], [(1, 3), (2, 3), (3, 3)])
+        self.assertEqual([outage.chain for outage in outages], [(1, 3), (2, 3), (3, 3)])
 
     def test_a_gap_longer_than_the_window_breaks_the_chain(self):
         outages = self.chain_of(
             ("10/08/2026 10:00", "10/08/2026 11:00"),
             ("10/08/2026 11:30", "10/08/2026 11:40"),  # 30 minutes later
         )
-        self.assertEqual([o.chain for o in outages], [(), ()])
+        self.assertEqual([outage.chain for outage in outages], [(), ()])
 
     def test_an_isolated_fault_is_not_a_chain(self):
         outages = self.chain_of(("10/08/2026 10:00", "10/08/2026 11:00"))
         self.assertEqual(outages[0].chain, ())
 
     def test_planned_works_are_never_chained(self):
-        t = datetime(2026, 8, 10, 12, tzinfo=UTC)
+        first_poll = datetime(2026, 8, 10, 12, tzinfo=UTC)
         self.observe(
             detail(
                 "1",
@@ -620,7 +627,7 @@ class TestRepeatChains(SiteModelCase):
                 startTime="10/08/2026 10:00",
                 estRestoreTime="10/08/2026 11:00",
             ),
-            t,
+            first_poll,
         )
         self.observe(
             detail(
@@ -629,14 +636,14 @@ class TestRepeatChains(SiteModelCase):
                 startTime="10/08/2026 11:01",
                 estRestoreTime="10/08/2026 12:00",
             ),
-            t,
+            first_poll,
         )
         outages, _, _ = self.load()
-        self.assertTrue(all(o.chain == () for o in outages))
+        self.assertTrue(all(outage.chain == () for outage in outages))
 
     def test_the_same_town_far_apart_is_not_a_chain(self):
         """Two faults in one big town are not the same spot failing twice."""
-        t = datetime(2026, 8, 10, 12, tzinfo=UTC)
+        first_poll = datetime(2026, 8, 10, 12, tzinfo=UTC)
         self.observe(
             detail(
                 "1",
@@ -644,7 +651,7 @@ class TestRepeatChains(SiteModelCase):
                 outageType="Restored",
                 restoreTime="10/08/2026 11:00",
             ),
-            t,
+            first_poll,
         )
         self.observe(
             detail(
@@ -654,10 +661,10 @@ class TestRepeatChains(SiteModelCase):
                 outageType="Restored",
                 restoreTime="10/08/2026 11:20",
             ),
-            t,
+            first_poll,
         )
         outages, _, _ = self.load()
-        self.assertTrue(all(o.chain == () for o in outages))
+        self.assertTrue(all(outage.chain == () for outage in outages))
 
 
 class TestTimeline(SiteModelCase):
@@ -680,8 +687,8 @@ class TestTimeline(SiteModelCase):
             datetime(2026, 8, 10, 20, 2, tzinfo=UTC),  # 21:02 Dublin
         )
         outages, _, _ = self.load()
-        o = outages[0]
-        rows = model.timeline(o.start, o.end, o.end_src, o.segments)
+        outage = outages[0]
+        rows = model.timeline(outage.start, outage.end, outage.end_src, outage.segments)
         kinds = [r[0] for r in rows]
         self.assertEqual(kinds, ["began", "restored"])
         # 15:15 and 18:17 Dublin are 14:15 and 17:17 UTC.
@@ -690,64 +697,66 @@ class TestTimeline(SiteModelCase):
         self.assertEqual(rows[0][2], 31)
 
     def test_the_first_and_last_rows_are_always_the_reported_anchors(self):
-        t = datetime(2026, 8, 10, 9, tzinfo=UTC)
-        self.observe(detail("1"), t)
+        first_poll = datetime(2026, 8, 10, 9, tzinfo=UTC)
+        self.observe(detail("1"), first_poll)
         outages, _, _ = self.load()
-        o = outages[0]
-        rows = model.timeline(o.start, o.end, o.end_src, o.segments)
+        outage = outages[0]
+        rows = model.timeline(outage.start, outage.end, outage.end_src, outage.segments)
         self.assertEqual(rows[0][0], "began")
-        self.assertEqual(rows[0][1], o.start)
-        self.assertEqual(rows[-1][0], o.end_src)
-        self.assertEqual(rows[-1][1], o.end)
+        self.assertEqual(rows[0][1], outage.start)
+        self.assertEqual(rows[-1][0], outage.end_src)
+        self.assertEqual(rows[-1][1], outage.end)
 
     def test_an_unchanged_count_adds_no_rows(self):
         """Polling the same figure eight times is not eight updates."""
-        t = datetime(2026, 8, 10, 9, tzinfo=UTC)
+        first_poll = datetime(2026, 8, 10, 9, tzinfo=UTC)
         for i in range(8):
-            self.observe(detail("1"), t + timedelta(minutes=30 * i))
+            self.observe(detail("1"), first_poll + timedelta(minutes=30 * i))
         outages, _, _ = self.load()
-        o = outages[0]
-        self.assertEqual(len(model.timeline(o.start, o.end, o.end_src, o.segments)), 2)
+        outage = outages[0]
+        self.assertEqual(
+            len(model.timeline(outage.start, outage.end, outage.end_src, outage.segments)), 2
+        )
 
 
 class TestCountyMonth(SiteModelCase):
     def test_planned_works_are_kept_out_of_the_grade(self):
-        t = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
-        self.observe(detail("1", outageType="Planned", numCustAffected=5000), t)
+        first_poll = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
+        self.observe(detail("1", outageType="Planned", numCustAffected=5000), first_poll)
         outages, _, index = self.load()
-        s = model.county_month(
+        month_stats = model.county_month(
             outages, "Dublin", index.customers["Dublin"], "2026-08", NOW, self.until
         )
-        self.assertEqual(s["planned"], 1)
-        self.assertEqual(s["faults"], 0)
-        self.assertEqual(s["cml"], 0.0)
-        self.assertEqual(s["customers_hit"], 0)
+        self.assertEqual(month_stats["planned"], 1)
+        self.assertEqual(month_stats["faults"], 0)
+        self.assertEqual(month_stats["cml"], 0.0)
+        self.assertEqual(month_stats["customers_hit"], 0)
 
     def test_cells_cover_the_whole_month_and_mark_the_unobserved(self):
         outages, _, index = self.load()
-        s = model.county_month(
+        month_stats = model.county_month(
             outages, "Dublin", index.customers["Dublin"], "2026-08", NOW, self.until
         )
-        self.assertEqual(len(s["cells"]), 31)
+        self.assertEqual(len(month_stats["cells"]), 31)
         # NOW is the 20th, so the 21st onward is still to come.
-        self.assertEqual(set(s["cells"][20:]), {str(model.DAY_FUTURE)})
+        self.assertEqual(set(month_stats["cells"][20:]), {str(model.DAY_FUTURE)})
 
     def test_a_month_with_a_clock_change_still_has_a_cell_per_day(self):
         # Dublin's March is 23 hours short and October 25 long; the cells
         # count calendar days, not the hours between the bounds.
         outages, _, index = self.load()
         for ym, days in (("2027-03", 31), ("2026-10", 31), ("2027-02", 28)):
-            s = model.county_month(
+            month_stats = model.county_month(
                 outages, "Dublin", index.customers["Dublin"], ym, NOW, self.until
             )
-            self.assertEqual(len(s["cells"]), days, ym)
+            self.assertEqual(len(month_stats["cells"]), days, ym)
 
     def test_days_before_collection_started_are_not_days_without_outages(self):
         outages, _, index = self.load()
-        s = model.county_month(
+        month_stats = model.county_month(
             outages, "Dublin", index.customers["Dublin"], "2026-07", NOW, self.until
         )
-        self.assertEqual(set(s["cells"][:30]), {str(model.DAY_NO_DATA)})
+        self.assertEqual(set(month_stats["cells"][:30]), {str(model.DAY_NO_DATA)})
 
     def test_the_row_shows_the_month_and_not_the_year(self):
         """Every number on a month's row is that month's, CML included.
@@ -756,24 +765,24 @@ class TestCountyMonth(SiteModelCase):
         no room to say which of the two a reader is looking at, so the payload
         carries the month's own minutes per customer.
         """
-        t = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
-        self.observe(detail("1", numCustAffected=50000), t)
+        first_poll = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
+        self.observe(detail("1", numCustAffected=50000), first_poll)
         outages, _, index = self.load()
-        s = model.county_month(
+        month_stats = model.county_month(
             outages, "Dublin", index.customers["Dublin"], "2026-08", NOW, self.until
         )
-        self.assertGreater(s["cml_month"], 0)
-        self.assertGreater(s["cml"], s["cml_month"])
+        self.assertGreater(month_stats["cml_month"], 0)
+        self.assertGreater(month_stats["cml"], month_stats["cml_month"])
         row = render.build(outages, index, NOW, self.until)[0]["stats"]["Dublin"]
-        self.assertEqual(row["2026-08"][3], round(s["cml_month"], 1))
+        self.assertEqual(row["2026-08"][3], round(month_stats["cml_month"], 1))
 
     def test_a_month_too_short_to_judge_is_left_ungraded(self):
         outages, _, index = self.load()
-        s = model.county_month(
+        month_stats = model.county_month(
             outages, "Dublin", index.customers["Dublin"], "2026-07", NOW, self.until
         )
-        self.assertLess(s["observed_days"], model.MIN_GRADED_DAYS)
-        self.assertIsNone(s["grade"])
+        self.assertLess(month_stats["observed_days"], model.MIN_GRADED_DAYS)
+        self.assertIsNone(month_stats["grade"])
 
 
 if __name__ == "__main__":
@@ -845,25 +854,25 @@ class TestCollectionHorizon(SiteModelCase):
         self.observe(detail("1"), datetime(2026, 8, 10, 9, tzinfo=UTC))
         self.poll(datetime(2026, 8, 12, 6, tzinfo=UTC), n_listed=1)
         outages, _, index = self.load()
-        s = model.county_month(
+        month_stats = model.county_month(
             outages, "Dublin", index.customers["Dublin"], "2026-08", NOW, self.until
         )
         # Collection stopped on the 12th and NOW is 01:00 on the 20th in
         # Dublin: the 13th to the 20th are unwatched, and the 21st onward is
         # still to come.
-        self.assertEqual(set(s["cells"][12:20]), {str(model.DAY_NO_DATA)})
-        self.assertEqual(set(s["cells"][20:]), {str(model.DAY_FUTURE)})
+        self.assertEqual(set(month_stats["cells"][12:20]), {str(model.DAY_NO_DATA)})
+        self.assertEqual(set(month_stats["cells"][20:]), {str(model.DAY_FUTURE)})
 
     def test_the_measured_window_stops_at_the_horizon(self):
         """Time the collector was down is not time this site watched."""
         self.observe(detail("1"), datetime(2026, 8, 10, 9, tzinfo=UTC))
         self.poll(datetime(2026, 8, 12, 6, tzinfo=UTC), n_listed=1)
         outages, _, index = self.load()
-        s = model.county_month(
+        month_stats = model.county_month(
             outages, "Dublin", index.customers["Dublin"], "2026-08", NOW, self.until
         )
         # Dublin's August began at 23:00 UTC on 31 July: 11 days and 7 hours
-        self.assertAlmostEqual(s["observed_days"], 11 + 7 / 24, places=4)
+        self.assertAlmostEqual(month_stats["observed_days"], 11 + 7 / 24, places=4)
 
 
 class TestOngoingOutages(SiteModelCase):
@@ -878,19 +887,19 @@ class TestOngoingOutages(SiteModelCase):
         # Out for 30 minutes and still going when collection stopped. Scoring
         # that as a restoration inside 4 hours is how a live fault flatters the
         # grade on every build.
-        t = datetime(2026, 8, 10, 9, 30, tzinfo=UTC)
-        self.observe(detail("1", startTime="10/08/2026 10:00"), t)
-        self.poll(t, n_listed=1)
+        first_poll = datetime(2026, 8, 10, 9, 30, tzinfo=UTC)
+        self.observe(detail("1", startTime="10/08/2026 10:00"), first_poll)
+        self.poll(first_poll, n_listed=1)
         outages, _, index = self.load()
         self.assertTrue(outages[0].ongoing)
-        s = self.judged(outages, index)
-        self.assertEqual(s["faults"], 1)
-        self.assertIsNone(s["within"])
+        judged = self.judged(outages, index)
+        self.assertEqual(judged["faults"], 1)
+        self.assertIsNone(judged["within"])
 
     def test_a_restored_outage_is_judged_however_recent(self):
-        t = datetime(2026, 8, 10, 9, 30, tzinfo=UTC)
-        self.observe(detail("1", outageType="Restored", restoreTime="10/08/2026 10:20"), t)
-        self.poll(t, n_listed=1)
+        first_poll = datetime(2026, 8, 10, 9, 30, tzinfo=UTC)
+        self.observe(detail("1", outageType="Restored", restoreTime="10/08/2026 10:20"), first_poll)
+        self.poll(first_poll, n_listed=1)
         outages, _, index = self.load()
         self.assertFalse(outages[0].ongoing)
         self.assertEqual(self.judged(outages, index)["within"], 100.0)
@@ -917,10 +926,10 @@ class TestOngoingOutages(SiteModelCase):
         )
         self.poll(horizon, n_listed=1)
         outages, _, index = self.load()
-        o = outages[0]
-        self.assertTrue(o.ongoing)
-        self.assertEqual((o.end, o.end_src), (horizon, "listed"))
-        self.assertEqual(o.minutes, 25.5 * 60)
+        outage = outages[0]
+        self.assertTrue(outage.ongoing)
+        self.assertEqual((outage.end, outage.end_src), (horizon, "listed"))
+        self.assertEqual(outage.minutes, 25.5 * 60)
         self.assertEqual(self.judged(outages, index)["over_compensation"], 1)
 
     def test_a_live_fault_missed_by_the_last_run_ends_at_its_sighting(self):
@@ -933,9 +942,9 @@ class TestOngoingOutages(SiteModelCase):
         )
         self.poll(seen, n_listed=1)
         self.poll(seen + timedelta(minutes=30), n_listed=0)
-        o = self.load()[0][0]
-        self.assertTrue(o.ongoing)
-        self.assertEqual((o.end, o.end_src), (seen, "listed"))
+        outage = self.load()[0][0]
+        self.assertTrue(outage.ongoing)
+        self.assertEqual((outage.end, outage.end_src), (seen, "listed"))
 
     def test_a_long_live_outage_still_counts_against_compensation(self):
         """Past 24 hours is true of an outage that has not ended yet."""
@@ -1033,7 +1042,7 @@ class TestSegmentWindow(SiteModelCase):
         # does not drop restored outages straight away. Those observations
         # describe an outage that was already over.
         self.observe(detail("1"), datetime(2026, 8, 10, 9, 30, tzinfo=UTC))
-        for at, n in [
+        for at, customers in [
             (datetime(2026, 8, 10, 10, 30, tzinfo=UTC), 250),
             (datetime(2026, 8, 10, 11, 30, tzinfo=UTC), 300),
         ]:
@@ -1042,19 +1051,19 @@ class TestSegmentWindow(SiteModelCase):
                     "1",
                     outageType="Restored",
                     restoreTime="10/08/2026 11:00",
-                    numCustAffected=n,
+                    numCustAffected=customers,
                 ),
                 at,
             )
         outages, _, _ = self.load()
-        o = outages[0]
-        self.assertEqual(o.end, datetime(2026, 8, 10, 10, 0, tzinfo=UTC))
+        outage = outages[0]
+        self.assertEqual(outage.end, datetime(2026, 8, 10, 10, 0, tzinfo=UTC))
         # Every segment lies inside the outage, and none of them is inverted.
-        for seg_start, seg_end, _ in o.segments:
+        for seg_start, seg_end, _ in outage.segments:
             self.assertLess(seg_start, seg_end)
-            self.assertGreaterEqual(seg_start, o.start)
-            self.assertLessEqual(seg_end, o.end)
-        self.assertEqual(o.customers, 100)
+            self.assertGreaterEqual(seg_start, outage.start)
+            self.assertLessEqual(seg_end, outage.end)
+        self.assertEqual(outage.customers, 100)
 
 
 class TestPartialDays(SiteModelCase):
@@ -1082,15 +1091,15 @@ class TestPartialDays(SiteModelCase):
 
 class TestStormDays(unittest.TestCase):
     def test_a_day_with_the_threshold_of_faults_is_a_storm(self):
-        def faults(day, n, planned=False):
+        def faults(day, count, planned=False):
             start = model.midnight(day) + timedelta(hours=12)
-            return [SimpleNamespace(start=start, planned=planned)] * n
+            return [SimpleNamespace(start=start, planned=planned)] * count
 
-        n = model.STORM_FAULTS
+        storm_faults = model.STORM_FAULTS
         outages = (
-            faults(date(2026, 9, 29), n)
-            + faults(date(2026, 9, 30), n - 1)
-            + faults(date(2026, 10, 1), n, planned=True)
+            faults(date(2026, 9, 29), storm_faults)
+            + faults(date(2026, 9, 30), storm_faults - 1)
+            + faults(date(2026, 10, 1), storm_faults, planned=True)
         )
         self.assertEqual(model.storm_days(outages), ["2026-09-29"])
 
@@ -1146,11 +1155,11 @@ class TestEstimatePlumbing(SiteModelCase):
         )
         self.poll(datetime(2026, 8, 12, 6, tzinfo=UTC))
         outages, _, _ = self.load()
-        o = outages[0]
-        self.assertEqual(o.end_src, "restored")
+        outage = outages[0]
+        self.assertEqual(outage.end_src, "restored")
         # estRestoreTime 13:00 Dublin is 12:00 UTC in August.
-        self.assertEqual(o.est, datetime(2026, 8, 10, 12, 0, tzinfo=UTC))
-        self.assertEqual(render.case_record(o)[10], "2026-08-10T12:00")
+        self.assertEqual(outage.est, datetime(2026, 8, 10, 12, 0, tzinfo=UTC))
+        self.assertEqual(render.case_record(outage)[10], "2026-08-10T12:00")
 
     def test_a_merged_event_keeps_the_estimate_of_the_record_that_ended_it(self):
         # A sibling that closed early still carries ESB's old 18:00 estimate;
@@ -1190,7 +1199,7 @@ class TestEstimatePlumbing(SiteModelCase):
         self.observe(detail("2", location="Marino"), datetime(2026, 8, 10, 11, 30, tzinfo=UTC))
         self.poll(datetime(2026, 8, 12, 6, tzinfo=UTC))
         outages, _, _ = self.load()
-        by_loc = {o.location: o for o in outages}
+        by_loc = {outage.location: outage for outage in outages}
         self.assertEqual(by_loc["Glasnevin"].est, by_loc["Glasnevin"].end)
         self.assertIsNone(render.case_record(by_loc["Glasnevin"])[10])
         self.assertNotEqual(by_loc["Marino"].end_src, "restored")
@@ -1202,21 +1211,21 @@ class TestOngoingRecord(SiteModelCase):
     estimate the row will need; one that left the feed carries neither."""
 
     def test_an_ongoing_outage_ships_its_flag_and_its_estimate(self):
-        t = datetime(2026, 8, 10, 9, 30, tzinfo=UTC)
-        self.observe(detail("1", estRestoreTime="10/08/2026 15:00"), t)
-        self.poll(t, n_listed=1)
+        first_poll = datetime(2026, 8, 10, 9, 30, tzinfo=UTC)
+        self.observe(detail("1", estRestoreTime="10/08/2026 15:00"), first_poll)
+        self.poll(first_poll, n_listed=1)
         outages, _, _ = self.load()
-        k = render.case_record(outages[0])
-        self.assertEqual(k[11], 1)
-        self.assertEqual(k[10], "2026-08-10T14:00")
+        record = render.case_record(outages[0])
+        self.assertEqual(record[11], 1)
+        self.assertEqual(record[10], "2026-08-10T14:00")
 
     def test_a_delisted_outage_ships_neither(self):
         self.observe(detail("1"), datetime(2026, 8, 10, 9, 30, tzinfo=UTC))
         self.poll(datetime(2026, 8, 12, 6, tzinfo=UTC), n_listed=0)
         outages, _, _ = self.load()
-        k = render.case_record(outages[0])
-        self.assertEqual(k[11], 0)
-        self.assertIsNone(k[10])
+        record = render.case_record(outages[0])
+        self.assertEqual(record[11], 0)
+        self.assertIsNone(record[10])
 
 
 class TestKeptEstimate(SiteModelCase):
@@ -1242,8 +1251,8 @@ class TestKeptEstimate(SiteModelCase):
         # Named 13:00, moved to 17:00 half an hour after 13:00 had gone, and
         # restored ahead of the new time. The row compares against ESB's last
         # word; the share holds ESB to its first.
-        t = datetime(2026, 8, 10, 9, 30, tzinfo=UTC)
-        self.observe(detail("1"), t)
+        first_poll = datetime(2026, 8, 10, 9, 30, tzinfo=UTC)
+        self.observe(detail("1"), first_poll)
         self.observe(
             detail(
                 "1",
@@ -1251,19 +1260,21 @@ class TestKeptEstimate(SiteModelCase):
                 estRestoreTime="10/08/2026 17:00",
                 restoreTime="10/08/2026 16:50",
             ),
-            t + timedelta(hours=4),
+            first_poll + timedelta(hours=4),
         )
         self.poll(datetime(2026, 8, 12, 6, tzinfo=UTC))
-        o = self.load()[0][0]
-        self.assertEqual(o.first_est, datetime(2026, 8, 10, 12, 0, tzinfo=UTC))
-        self.assertEqual(o.est, datetime(2026, 8, 10, 16, 0, tzinfo=UTC))
-        self.assertFalse(o.kept_estimate())
+        outage = self.load()[0][0]
+        self.assertEqual(outage.first_est, datetime(2026, 8, 10, 12, 0, tzinfo=UTC))
+        self.assertEqual(outage.est, datetime(2026, 8, 10, 16, 0, tzinfo=UTC))
+        self.assertFalse(outage.kept_estimate())
 
     def test_an_estimate_brought_forward_is_not_the_first(self):
         # Named 18:00, brought forward to 15:00, back at 16:00: the first held.
-        t = datetime(2026, 8, 10, 9, 30, tzinfo=UTC)
-        self.observe(detail("1", estRestoreTime="10/08/2026 18:00"), t)
-        self.observe(detail("1", estRestoreTime="10/08/2026 15:00"), t + timedelta(hours=1))
+        first_poll = datetime(2026, 8, 10, 9, 30, tzinfo=UTC)
+        self.observe(detail("1", estRestoreTime="10/08/2026 18:00"), first_poll)
+        self.observe(
+            detail("1", estRestoreTime="10/08/2026 15:00"), first_poll + timedelta(hours=1)
+        )
         self.observe(
             detail(
                 "1",
@@ -1271,18 +1282,20 @@ class TestKeptEstimate(SiteModelCase):
                 estRestoreTime="10/08/2026 15:00",
                 restoreTime="10/08/2026 16:00",
             ),
-            t + timedelta(hours=6),
+            first_poll + timedelta(hours=6),
         )
         self.poll(datetime(2026, 8, 12, 6, tzinfo=UTC))
-        o = self.load()[0][0]
-        self.assertEqual(o.first_est, datetime(2026, 8, 10, 17, 0, tzinfo=UTC))
-        self.assertTrue(o.kept_estimate())
+        outage = self.load()[0][0]
+        self.assertEqual(outage.first_est, datetime(2026, 8, 10, 17, 0, tzinfo=UTC))
+        self.assertTrue(outage.kept_estimate())
 
     def test_an_estimate_revised_within_one_update_is_still_the_first(self):
         # A hand-run poll ten minutes later: one update, two estimates.
-        t = datetime(2026, 8, 10, 9, 30, tzinfo=UTC)
-        self.observe(detail("1", estRestoreTime="10/08/2026 18:00"), t)
-        self.observe(detail("1", estRestoreTime="10/08/2026 15:00"), t + timedelta(minutes=10))
+        first_poll = datetime(2026, 8, 10, 9, 30, tzinfo=UTC)
+        self.observe(detail("1", estRestoreTime="10/08/2026 18:00"), first_poll)
+        self.observe(
+            detail("1", estRestoreTime="10/08/2026 15:00"), first_poll + timedelta(minutes=10)
+        )
         self.observe(
             detail(
                 "1",
@@ -1290,25 +1303,25 @@ class TestKeptEstimate(SiteModelCase):
                 estRestoreTime="10/08/2026 15:00",
                 restoreTime="10/08/2026 16:00",
             ),
-            t + timedelta(hours=6),
+            first_poll + timedelta(hours=6),
         )
         self.poll(datetime(2026, 8, 12, 6, tzinfo=UTC))
-        o = self.load()[0][0]
-        self.assertEqual(o.first_est, datetime(2026, 8, 10, 17, 0, tzinfo=UTC))
-        self.assertTrue(o.kept_estimate())
+        outage = self.load()[0][0]
+        self.assertEqual(outage.first_est, datetime(2026, 8, 10, 17, 0, tzinfo=UTC))
+        self.assertTrue(outage.kept_estimate())
 
     def test_a_merged_event_holds_esb_to_the_first_estimate_it_saw(self):
         # The later section carries the smaller figure; ESB named 18:00 first.
-        t = datetime(2026, 8, 10, 9, 30, tzinfo=UTC)
-        self.observe(detail("1", estRestoreTime="10/08/2026 18:00"), t)
+        first_poll = datetime(2026, 8, 10, 9, 30, tzinfo=UTC)
+        self.observe(detail("1", estRestoreTime="10/08/2026 18:00"), first_poll)
         self.observe(
             detail("2", numCustAffected=40, estRestoreTime="10/08/2026 15:00"),
-            t + timedelta(hours=1),
+            first_poll + timedelta(hours=1),
         )
         for i in ("1", "2"):
             self.observe(
                 detail(i, outageType="Restored", restoreTime="10/08/2026 16:00"),
-                t + timedelta(hours=6),
+                first_poll + timedelta(hours=6),
             )
         self.poll(datetime(2026, 8, 12, 6, tzinfo=UTC))
         outages = self.load()[0]
@@ -1319,7 +1332,7 @@ class TestKeptEstimate(SiteModelCase):
         self.assertIsNone(self.kept(estRestoreTime=""))
         self.observe(detail("2", location="Marino"), datetime(2026, 8, 10, 14, tzinfo=UTC))
         self.poll(datetime(2026, 8, 12, 6, tzinfo=UTC))
-        by_loc = {o.location: o for o in self.load()[0]}
+        by_loc = {outage.location: outage for outage in self.load()[0]}
         self.assertNotEqual(by_loc["Marino"].end_src, "restored")
         self.assertIsNone(by_loc["Marino"].kept_estimate())
 
@@ -1339,10 +1352,10 @@ class TestKeptEstimate(SiteModelCase):
             )
         self.poll(datetime(2026, 8, 20, 6, tzinfo=UTC))
         outages = self.load()[0]
-        share, n = model.estimate_share(outages)
-        self.assertEqual((n, share), (model.MIN_ESTIMATES, 80.0))
-        share, n = model.estimate_share(outages[1:])
-        self.assertEqual((share, n), (None, model.MIN_ESTIMATES - 1))
+        share, estimates = model.estimate_share(outages)
+        self.assertEqual((estimates, share), (model.MIN_ESTIMATES, 80.0))
+        share, estimates = model.estimate_share(outages[1:])
+        self.assertEqual((share, estimates), (None, model.MIN_ESTIMATES - 1))
 
 
 class TestCaseCopy(unittest.TestCase):
@@ -1357,12 +1370,12 @@ class TestCaseCopy(unittest.TestCase):
     # The horizon every row here is read against, well past each record's end
     HORIZON = "2026-09-05T05:00"
 
-    def html(self, k):
-        return render._case_html(k, self.HORIZON)
+    def html(self, record):
+        return render._case_html(record, self.HORIZON)
 
     @staticmethod
     def record(**over):
-        k = [
+        row = [
             "1",
             "Glasnevin",
             0,
@@ -1387,8 +1400,8 @@ class TestCaseCopy(unittest.TestCase):
             "ongoing": 11,
         }
         for name, value in over.items():
-            k[fields[name]] = value
-        return k
+            row[fields[name]] = value
+        return row
 
     def test_a_confirmed_restore_says_how_long_and_how_it_landed(self):
         html = self.html(self.record())

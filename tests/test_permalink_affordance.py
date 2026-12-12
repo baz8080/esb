@@ -44,7 +44,7 @@ class DescriptionCase(unittest.TestCase):
     """The meta description is read alone, in a search result, with the page it
     describes not yet open - so it has to survive being read as a promise."""
 
-    def build(self, county="Dublin", n=None):
+    def build(self, county="Dublin", cases=None):
         from datetime import UTC, datetime
 
         from esb_site import model, render
@@ -52,7 +52,7 @@ class DescriptionCase(unittest.TestCase):
         index = model.SmallAreaIndex.load()
         now = datetime(2026, 8, 31, tzinfo=UTC)
         data, _, months, _ = render.build([], index, now, now)
-        n = 190 if n is None else n
+        cases = 190 if cases is None else cases
         shard = {
             "2026-08": [
                 [
@@ -69,7 +69,7 @@ class DescriptionCase(unittest.TestCase):
                     None,
                     0,
                 ]
-                for i in range(n)
+                for i in range(cases)
             ]
         }
         page = render.county_page(county, data, shard, months, now, index.counties)
@@ -96,7 +96,7 @@ class DescriptionCase(unittest.TestCase):
         self.assertLessEqual(len(self.build().replace("&#x27;", "'")), 160)
 
     def test_one_fault_is_not_one_faults(self):
-        self.assertIn("1 fault and 1 planned power cut ", self.build(n=2))
+        self.assertIn("1 fault and 1 planned power cut ", self.build(cases=2))
 
 
 if __name__ == "__main__":

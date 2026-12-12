@@ -78,48 +78,50 @@ class TestRebuild(unittest.TestCase):
     def test_rebuild_reproduces_the_database_exactly(self):
         self.run_a_realistic_history()
 
-        with Store(self.data_dir) as st:
-            before = st.snapshot()
+        with Store(self.data_dir) as store:
+            before = store.snapshot()
             self.assertTrue(before, "history should not be empty")
 
-        with Store(self.data_dir) as st:
-            st.rebuild()
-            after = st.snapshot()
+        with Store(self.data_dir) as store:
+            store.rebuild()
+            after = store.snapshot()
 
         self.assertEqual(before, after)
 
     def test_rebuild_is_idempotent(self):
         self.run_a_realistic_history()
-        with Store(self.data_dir) as st:
-            st.rebuild()
-            once = st.snapshot()
-            st.rebuild()
-            twice = st.snapshot()
+        with Store(self.data_dir) as store:
+            store.rebuild()
+            once = store.snapshot()
+            store.rebuild()
+            twice = store.snapshot()
         self.assertEqual(once, twice)
 
     def test_rebuild_from_a_deleted_database(self):
         self.run_a_realistic_history()
-        with Store(self.data_dir) as st:
-            before = st.snapshot()
+        with Store(self.data_dir) as store:
+            before = store.snapshot()
 
         for suffix in ("", "-wal", "-shm"):
             candidate = Path(str(self.data_dir / "esb.db") + suffix)
             if candidate.exists():
                 candidate.unlink()
 
-        with Store(self.data_dir) as st:
-            st.rebuild()
-            self.assertEqual(st.snapshot(), before)
+        with Store(self.data_dir) as store:
+            store.rebuild()
+            self.assertEqual(store.snapshot(), before)
 
     def test_change_history_survives_the_round_trip(self):
         self.run_a_realistic_history()
-        with Store(self.data_dir) as st:
+        with Store(self.data_dir) as store:
             fields_before = [
-                r["field"] for r in st.conn.execute("SELECT field FROM outage_change ORDER BY id")
+                r["field"]
+                for r in store.conn.execute("SELECT field FROM outage_change ORDER BY id")
             ]
-            st.rebuild()
+            store.rebuild()
             fields_after = [
-                r["field"] for r in st.conn.execute("SELECT field FROM outage_change ORDER BY id")
+                r["field"]
+                for r in store.conn.execute("SELECT field FROM outage_change ORDER BY id")
             ]
         self.assertIn("est_restore_time_utc", fields_before)
         self.assertEqual(fields_before, fields_after)
@@ -136,8 +138,8 @@ class TestRebuild(unittest.TestCase):
 
         def write(run_id, started_at, outage_type):
             body = dict(fault, outageType=outage_type)
-            with (raw / "runs-2026-07.jsonl").open("a") as fh:
-                fh.write(
+            with (raw / "runs-2026-07.jsonl").open("a") as log_file:
+                log_file.write(
                     json.dumps(
                         {
                             "run_id": run_id,
@@ -149,8 +151,8 @@ class TestRebuild(unittest.TestCase):
                     )
                     + "\n"
                 )
-            with (raw / "observations-2026-07.jsonl").open("a") as fh:
-                fh.write(
+            with (raw / "observations-2026-07.jsonl").open("a") as log_file:
+                log_file.write(
                     json.dumps(
                         {
                             "run_id": run_id,
@@ -170,9 +172,9 @@ class TestRebuild(unittest.TestCase):
         write("2026-07-31T12:00:00Z-aaaa", "2026-07-31T12:00:00Z", "Restored")
         write("2026-07-31T11:00:00Z-bbbb", "2026-07-31T11:00:00Z", "Fault")
 
-        with Store(self.data_dir) as st:
-            st.rebuild()
-            row = st.conn.execute("SELECT * FROM outage").fetchone()
+        with Store(self.data_dir) as store:
+            store.rebuild()
+            row = store.conn.execute("SELECT * FROM outage").fetchone()
             # The 12:00 run is last in time, so its state must win despite the
             # 11:00 record sitting after it in the file.
             self.assertEqual(row["outage_type"], "Restored")
@@ -187,8 +189,8 @@ class TestRebuild(unittest.TestCase):
 
         def write(run_id, at, body, with_run=True):
             if with_run:
-                with (raw / "runs-2026-07.jsonl").open("a") as fh:
-                    fh.write(
+                with (raw / "runs-2026-07.jsonl").open("a") as log_file:
+                    log_file.write(
                         json.dumps(
                             {
                                 "run_id": run_id,
@@ -200,8 +202,8 @@ class TestRebuild(unittest.TestCase):
                         )
                         + "\n"
                     )
-            with (raw / "observations-2026-07.jsonl").open("a") as fh:
-                fh.write(
+            with (raw / "observations-2026-07.jsonl").open("a") as log_file:
+                log_file.write(
                     json.dumps(
                         {
                             "run_id": run_id,
@@ -218,13 +220,13 @@ class TestRebuild(unittest.TestCase):
         # the earlier run's own line was lost, so its observation is orphaned;
         # the later run starting in the same second must still win
         for at in ("2026-07-31T20:00:00Z", "2026-07-31T23:40:00Z"):
-            for f in raw.glob("*.jsonl"):
-                f.unlink()
+            for log in raw.glob("*.jsonl"):
+                log.unlink()
             write("a", at, fault, with_run=False)
             write("b", "2026-07-31T23:40:00Z", done)
-            with Store(self.data_dir) as st:
-                st.rebuild()
-                row = st.conn.execute("SELECT * FROM outage").fetchone()
+            with Store(self.data_dir) as store:
+                store.rebuild()
+                row = store.conn.execute("SELECT * FROM outage").fetchone()
             self.assertEqual((row["outage_type"], row["is_final"]), ("Restored", 1), at)
             self.assertEqual(row["last_seen_utc"], "2026-07-31T23:40:00Z")
 
@@ -235,17 +237,17 @@ class TestRebuild(unittest.TestCase):
         because one line will not parse, is not.
         """
         self.run_a_realistic_history()
-        with Store(self.data_dir) as st:
-            before = st.snapshot()
+        with Store(self.data_dir) as store:
+            before = store.snapshot()
 
         obs_file = self.data_dir / "raw" / "observations-2026-07.jsonl"
-        with obs_file.open("a") as fh:
-            fh.write('{"run_id": "x", "observed_at": "2026-07-31T23:59:5')
+        with obs_file.open("a") as log_file:
+            log_file.write('{"run_id": "x", "observed_at": "2026-07-31T23:59:5')
 
-        with Store(self.data_dir) as st:
-            result = st.rebuild()
+        with Store(self.data_dir) as store:
+            result = store.rebuild()
             self.assertEqual(result["malformed"], 1)
-            self.assertEqual(st.snapshot(), before)
+            self.assertEqual(store.snapshot(), before)
 
     def test_run_counters_survive_a_rebuild(self):
         """They are derivable from the raw log, so a rebuild must restore them.
@@ -254,18 +256,18 @@ class TestRebuild(unittest.TestCase):
         back-off is working - the counters it reads are all null.
         """
         self.run_a_realistic_history()
-        with Store(self.data_dir) as st:
+        with Store(self.data_dir) as store:
             before = [
                 dict(r)
-                for r in st.conn.execute(
+                for r in store.conn.execute(
                     "SELECT run_id, n_listed, n_detail_fetched, n_detail_skipped"
                     " FROM run ORDER BY started_at_utc"
                 )
             ]
-            st.rebuild()
+            store.rebuild()
             after = [
                 dict(r)
-                for r in st.conn.execute(
+                for r in store.conn.execute(
                     "SELECT run_id, n_listed, n_detail_fetched, n_detail_skipped"
                     " FROM run ORDER BY started_at_utc"
                 )
@@ -286,9 +288,9 @@ class TestRebuild(unittest.TestCase):
         )
         quietly(run_poll, self.data_dir, client=FakeClient(list_error=AuthError("401")), delay_ms=0)
 
-        with Store(self.data_dir) as st:
-            st.rebuild()
-            statuses = [r[0] for r in st.conn.execute("SELECT status FROM run")]
+        with Store(self.data_dir) as store:
+            store.rebuild()
+            statuses = [r[0] for r in store.conn.execute("SELECT status FROM run")]
         self.assertIn("auth_error", statuses)
 
     def test_every_run_column_survives_a_rebuild(self):
@@ -322,16 +324,16 @@ class TestRebuild(unittest.TestCase):
         )
         self.poll(FakeClient(list_error=AuthError("401")))
 
-        def runs(st):
+        def runs(store):
             return [
                 tuple(r)
-                for r in st.conn.execute("SELECT * FROM run ORDER BY started_at_utc, run_id")
+                for r in store.conn.execute("SELECT * FROM run ORDER BY started_at_utc, run_id")
             ]
 
-        with Store(self.data_dir) as st:
-            before = runs(st)
-            st.rebuild()
-            after = runs(st)
+        with Store(self.data_dir) as store:
+            before = runs(store)
+            store.rebuild()
+            after = runs(store)
         statuses = {r[3] for r in before}
         self.assertTrue({"cut_short", "partial", "auth_error"} <= statuses, statuses)
         self.assertEqual(before, after)
@@ -340,13 +342,13 @@ class TestRebuild(unittest.TestCase):
         from esb_outages.__main__ import main
 
         self.run_a_realistic_history()
-        with Store(self.data_dir) as st:
-            before = st.snapshot()
+        with Store(self.data_dir) as store:
+            before = store.snapshot()
         (self.data_dir / "esb.db").write_bytes(b"not a database" * 100)
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(main(["--data-dir", str(self.data_dir), "rebuild"]), 0)
-        with Store(self.data_dir) as st:
-            self.assertEqual(st.snapshot(), before)
+        with Store(self.data_dir) as store:
+            self.assertEqual(store.snapshot(), before)
 
     def test_a_database_that_fails_to_open_leaves_the_store_closed(self):
         (self.data_dir / "esb.db").write_bytes(b"not a database" * 100)
@@ -395,37 +397,37 @@ class TestRebuild(unittest.TestCase):
         self.assertEqual(code, alert.EXIT_SCHEMA_DRIFT)
         self.assertEqual(self.poll(FakeClient(list_body=[])), alert.EXIT_SCHEMA_DRIFT)
 
-        def runs(st):
-            return [tuple(r) for r in st.conn.execute("SELECT * FROM run ORDER BY run_id")]
+        def runs(store):
+            return [tuple(r) for r in store.conn.execute("SELECT * FROM run ORDER BY run_id")]
 
-        with Store(self.data_dir) as st:
-            before, runs_before = st.snapshot(), runs(st)
-            st.rebuild()
-            self.assertEqual(st.snapshot(), before)
-            self.assertEqual(runs(st), runs_before)
+        with Store(self.data_dir) as store:
+            before, runs_before = store.snapshot(), runs(store)
+            store.rebuild()
+            self.assertEqual(store.snapshot(), before)
+            self.assertEqual(runs(store), runs_before)
             self.assertEqual(
-                [r[0] for r in st.conn.execute("SELECT outage_id FROM outage")],
+                [r[0] for r in store.conn.execute("SELECT outage_id FROM outage")],
                 [fault["outageId"]],
             )
 
     def test_a_run_that_died_before_its_end_line_is_not_ok(self):
-        with Store(self.data_dir) as st:
-            st.write_run_raw(
+        with Store(self.data_dir) as store:
+            store.write_run_raw(
                 "2026-01-01T10:00:00Z-deadbeef",
                 "2026-01-01T10:00:00Z",
                 200,
                 make_list(detail("fault")),
             )
         self.run_a_realistic_history()
-        with Store(self.data_dir) as st:
-            st.write_run_raw(
+        with Store(self.data_dir) as store:
+            store.write_run_raw(
                 "2099-01-01T10:00:00Z-5ca1ab1e",
                 "2099-01-01T10:00:00Z",
                 200,
                 make_list(detail("fault")),
             )
-            st.rebuild()
-            status = dict(st.conn.execute("SELECT run_id, status FROM run").fetchall())
+            store.rebuild()
+            status = dict(store.conn.execute("SELECT run_id, status FROM run").fetchall())
         # the newest is a run a backup caught before it had ended
         self.assertEqual(status["2026-01-01T10:00:00Z-deadbeef"], "unfinished")
         self.assertEqual(status["2099-01-01T10:00:00Z-5ca1ab1e"], "in_progress")
@@ -435,16 +437,16 @@ class TestRebuild(unittest.TestCase):
         runs = next((self.data_dir / "raw").glob("runs-*.jsonl"))
         lines = runs.read_text().splitlines()
         runs.write_text("\n".join(line for line in lines if '"event": "end"' not in line) + "\n")
-        with Store(self.data_dir) as st:
-            st.rebuild()
-            status = st.conn.execute("SELECT status FROM run").fetchone()[0]
+        with Store(self.data_dir) as store:
+            store.rebuild()
+            status = store.conn.execute("SELECT status FROM run").fetchone()[0]
         self.assertEqual(status, "auth_error")
 
     def test_start_lines_from_before_end_lines_still_replay_as_they_said(self):
         self.run_a_realistic_history()
-        with (self.data_dir / "raw" / "runs-2026-01.jsonl").open("a") as fh:
+        with (self.data_dir / "raw" / "runs-2026-01.jsonl").open("a") as log_file:
             # a second host still on the old code, merged in after this one's
-            fh.write(
+            log_file.write(
                 json.dumps(
                     {
                         "run_id": "2099-01-01T10:00:00Z-01d01d01",
@@ -455,9 +457,9 @@ class TestRebuild(unittest.TestCase):
                     sort_keys=True,
                 )
             )
-        with Store(self.data_dir) as st:
-            st.rebuild()
-            status = st.conn.execute(
+        with Store(self.data_dir) as store:
+            store.rebuild()
+            status = store.conn.execute(
                 "SELECT status FROM run WHERE run_id LIKE '2099-01-01%'"
             ).fetchone()[0]
         self.assertEqual(status, "ok")
@@ -474,23 +476,23 @@ class TestRebuild(unittest.TestCase):
         runs = next((self.data_dir / "raw").glob("runs-*.jsonl"))
         lines = runs.read_text().splitlines()
         runs.write_text("\n".join(line for line in lines if '"event": "end"' in line) + "\n")
-        with Store(self.data_dir) as st:
-            result = st.rebuild()
-            row = st.conn.execute("SELECT * FROM run").fetchone()
+        with Store(self.data_dir) as store:
+            result = store.rebuild()
+            row = store.conn.execute("SELECT * FROM run").fetchone()
         self.assertEqual((row["status"], row["exit_code"]), ("ok", alert.EXIT_OK))
         self.assertEqual(row["run_id"][:20], row["started_at_utc"])
         # replayed as a run, so its own observation counts as its fetch
         self.assertEqual((result["runs"], row["n_detail_fetched"]), (1, 1))
 
     def test_rebuild_on_empty_data_dir_is_harmless(self):
-        with Store(self.data_dir) as st:
-            self.assertEqual(st.rebuild(), {"runs": 0, "observations": 0, "malformed": 0})
-            self.assertEqual(st.snapshot(), [])
+        with Store(self.data_dir) as store:
+            self.assertEqual(store.rebuild(), {"runs": 0, "observations": 0, "malformed": 0})
+            self.assertEqual(store.snapshot(), [])
 
     def test_rebuild_reads_compacted_logs(self):
         self.run_a_realistic_history()
-        with Store(self.data_dir) as st:
-            before = st.snapshot()
+        with Store(self.data_dir) as store:
+            before = store.snapshot()
         # Force every log into the compacted state, then rebuild from gzip only.
         import gzip
 
@@ -498,9 +500,9 @@ class TestRebuild(unittest.TestCase):
             with path.open("rb") as src, gzip.open(str(path) + ".gz", "wb") as dst:
                 dst.write(src.read())
             path.unlink()
-        with Store(self.data_dir) as st:
-            st.rebuild()
-            self.assertEqual(st.snapshot(), before)
+        with Store(self.data_dir) as store:
+            store.rebuild()
+            self.assertEqual(store.snapshot(), before)
 
 
 if __name__ == "__main__":

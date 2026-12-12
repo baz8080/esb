@@ -29,15 +29,15 @@ class WaitingElements(HTMLParser):
         self.found = set()
 
     def handle_starttag(self, tag, attrs):
-        a = dict(attrs)
-        if "data-wait" not in a:
+        attributes = dict(attrs)
+        if "data-wait" not in attributes:
             return
         if tag == "footer":
             self.found.add("footer")
-        elif a.get("id"):
-            self.found.add("#" + a["id"])
+        elif attributes.get("id"):
+            self.found.add("#" + attributes["id"])
         else:
-            self.found.add("." + a["class"].split()[0])
+            self.found.add("." + attributes["class"].split()[0])
 
 
 def function_body(name):
