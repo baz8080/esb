@@ -116,6 +116,8 @@ class EsbClient:
                 body = _decode(exc.read(), exc.headers)
             except Exception:  # pragma: no cover - body is best-effort context
                 pass
+            finally:
+                exc.close()
             # A 5xx can be a whole HTML page, and this text reaches the alert
             # and the run log's error_summary.
             if len(body) > ERROR_BODY_CHARS:

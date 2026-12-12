@@ -181,6 +181,10 @@ class Store:
     # ---- lifecycle -------------------------------------------------------
 
     def open(self) -> Store:
+        # `with Store(d).open()` enters an open store; reopening would orphan
+        # the first connection.
+        if self._conn is not None:
+            return self
         self.raw_dir.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(self.db_path)
         try:

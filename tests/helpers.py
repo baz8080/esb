@@ -2,12 +2,26 @@
 
 from __future__ import annotations
 
+import contextlib
+import gc
+import io
 import json
 from pathlib import Path
 
 from esb_outages.client import AuthError, NotFound, TransientError
 
 FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def quietly(fn, *args, **kwargs):
+    """Call fn with stdout and stderr captured; returns (result, out, err)."""
+    # Collect first, so a leak from earlier code warns on the real stderr
+    # instead of inside the capture.
+    gc.collect()
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        result = fn(*args, **kwargs)
+    return result, out.getvalue(), err.getvalue()
 
 
 def load(name: str):

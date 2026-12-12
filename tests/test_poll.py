@@ -27,7 +27,7 @@ from esb_outages.poll import (
 )
 from esb_outages.store import Store
 
-from .helpers import FakeClient, detail, local_server, make_list, stop_server
+from .helpers import FakeClient, detail, local_server, make_list, quietly, stop_server
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -48,7 +48,10 @@ class PollTestCase(unittest.TestCase):
         self._tmp.cleanup()
 
     def poll(self, client):
-        return run_poll(self.data_dir, client=client, delay_ms=0, lock_wait_s=0)
+        code, self.out, self.err = quietly(
+            run_poll, self.data_dir, client=client, delay_ms=0, lock_wait_s=0
+        )
+        return code
 
     def store(self):
         return Store(self.data_dir).open()
@@ -105,7 +108,7 @@ class TestFailurePaths(PollTestCase):
     def test_a_404_on_the_list_is_unreachable_not_a_crash(self):
         client = FakeClient(list_error=NotFound("404 for /outages"))
         self.assertEqual(self.poll(client), alert.EXIT_UNREACHABLE)
-        self.assertEqual(run_check(client), alert.EXIT_UNREACHABLE)
+        self.assertEqual(quietly(run_check, client)[0], alert.EXIT_UNREACHABLE)
 
     def test_a_key_rejected_mid_run_keeps_the_errors_before_it(self):
         many = [dict(detail("fault"), outageId=str(4000000 + i)) for i in range(3)]
@@ -228,7 +231,7 @@ class TestUnwritableDataDir(PollTestCase):
         try:
             client = self.client_with("fault")
             self.assertEqual(
-                run_poll(target, client=client, delay_ms=0), alert.EXIT_STORAGE
+                quietly(run_poll, target, client=client, delay_ms=0)[0], alert.EXIT_STORAGE
             )
             # Fails before touching the network: nothing to report on.
             self.assertEqual(client.list_calls, 0)
@@ -284,7 +287,8 @@ class TestAFailureMidRun(PollTestCase):
 
     def test_a_database_from_older_code_is_not_a_disk_problem(self):
         try:
-            sqlite3.connect(":memory:").execute("SELECT no_such_column FROM sqlite_master")
+            with contextlib.closing(sqlite3.connect(":memory:")) as conn:
+                conn.execute("SELECT no_such_column FROM sqlite_master")
         except sqlite3.OperationalError as caught:
             error = caught
         self.assertEqual(self.poll_failing("apply_list", error), alert.EXIT_CRASH)
@@ -312,10 +316,8 @@ class TestTheDelay(PollTestCase):
     def poll_with_env(self, value):
         os.environ["ESB_POLL_DELAY_MS"] = value
         client = self.client_with("fault", "restored")
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            code = run_poll(self.data_dir, client=client)
-        return code, client, err.getvalue()
+        code, _, err = quietly(run_poll, self.data_dir, client=client)
+        return code, client, err
 
     def test_a_negative_delay_falls_back_to_the_default(self):
         with unittest.mock.patch("esb_outages.poll.time.sleep") as sleep:
@@ -345,13 +347,11 @@ class TestLocking(PollTestCase):
         with poll_lock(self.data_dir) as acquired:
             self.assertTrue(acquired)
             client = self.client_with("fault")
-            out = io.StringIO()
-            with contextlib.redirect_stdout(out):
-                # Exits 0: an overlapping trigger is not a failure worth emailing about.
-                self.assertEqual(self.poll(client), alert.EXIT_OK)
+            # Exits 0: an overlapping trigger is not a failure worth emailing about.
+            self.assertEqual(self.poll(client), alert.EXIT_OK)
             self.assertEqual(client.list_calls, 0)
             # Not only polls hold it, so the message must not blame one.
-            self.assertIn("the backup, or esb rebuild or compact", out.getvalue())
+            self.assertIn("the backup, or esb rebuild or compact", self.out)
 
     def test_a_lock_that_cannot_be_taken_is_not_a_quiet_skip(self):
         error = OSError(errno.ENOLCK, "No locks available")
@@ -376,7 +376,7 @@ class TestLocking(PollTestCase):
         timer = threading.Timer(1, release.set)
         timer.start()
         client = self.client_with("fault")
-        code = run_poll(self.data_dir, client=client, delay_ms=0, lock_wait_s=10)
+        code, _, _ = quietly(run_poll, self.data_dir, client=client, delay_ms=0, lock_wait_s=10)
         timer.join()
         thread.join()
         self.assertEqual(code, alert.EXIT_OK)
@@ -488,7 +488,9 @@ class TestStorm(PollTestCase):
         fetches once, so progress is never zero."""
         bodies = storm(6)
         c = FakeClient(list_body=make_list(*bodies), details={b["outageId"]: b for b in bodies})
-        self.assertEqual(run_poll(self.data_dir, client=c, delay_ms=0, budget_s=0), alert.EXIT_OK)
+        self.assertEqual(
+            quietly(run_poll, self.data_dir, client=c, delay_ms=0, budget_s=0)[0], alert.EXIT_OK
+        )
         self.assertEqual(len(c.detail_calls), 1)
         with self.store() as st:
             row = st.conn.execute("SELECT status, n_detail_fetched FROM run").fetchone()
@@ -531,7 +533,8 @@ class TestWebhookAlerting(unittest.TestCase):
 
     def test_failure_is_pushed_to_the_webhook(self):
         with unittest.mock.patch.dict(os.environ, {"ESB_ALERT_WEBHOOK": self.url}):
-            alert.fail(alert.auth_banner("abc...xyz"), alert.EXIT_AUTH)
+            _, _, err = quietly(alert.fail, alert.auth_banner("abc...xyz"), alert.EXIT_AUTH)
+        self.assertIn("SUBSCRIPTION KEY REJECTED", err)
         self.assertEqual(len(self.received), 1)
         self.assertIn("SUBSCRIPTION KEY REJECTED", self.received[0][1])
 
@@ -580,11 +583,15 @@ class TestWebhookAlerting(unittest.TestCase):
         with unittest.mock.patch.dict(
             os.environ, {"ESB_ALERT_WEBHOOK": "http://127.0.0.1:9/dead"}
         ):
-            self.assertFalse(alert.notify("hello"))
+            delivered, _, err = quietly(alert.notify, "hello")
+        self.assertFalse(delivered)
+        self.assertIn("alert webhook failed", err)
 
     def test_a_url_missing_its_scheme_does_not_raise(self):
         with unittest.mock.patch.dict(os.environ, {"ESB_ALERT_WEBHOOK": "ntfy.sh/topic"}):
-            self.assertEqual(alert.fail("drift", alert.EXIT_SCHEMA_DRIFT), alert.EXIT_SCHEMA_DRIFT)
+            code, _, err = quietly(alert.fail, "drift", alert.EXIT_SCHEMA_DRIFT)
+        self.assertEqual(code, alert.EXIT_SCHEMA_DRIFT)
+        self.assertIn("check the URL's form", err)
 
 
     def test_a_failed_delivery_does_not_print_the_url(self):
@@ -707,7 +714,9 @@ class TestHeartbeat(PollTestCase):
 
     def test_a_dead_monitor_does_not_change_the_exit_code(self):
         os.environ["ESB_HEARTBEAT_URL"] = "http://127.0.0.1:9/dead"
-        self.assertFalse(alert.heartbeat())
+        sent, _, err = quietly(alert.heartbeat)
+        self.assertFalse(sent)
+        self.assertIn("heartbeat ping failed", err)
         self.assertEqual(self.poll(self.client_with("fault")), alert.EXIT_OK)
 
 
@@ -802,21 +811,23 @@ class TestTestAlert(PollTestCase):
 
 
 class TestCheck(unittest.TestCase):
+    def check(self, client):
+        return quietly(run_check, client)[0]
+
     def test_ok(self):
-        self.assertEqual(run_check(FakeClient(list_body=make_list(detail("fault")))), alert.EXIT_OK)
+        ok = FakeClient(list_body=make_list(detail("fault")))
+        self.assertEqual(self.check(ok), alert.EXIT_OK)
 
     def test_bad_key(self):
-        self.assertEqual(run_check(FakeClient(list_error=AuthError("401"))), alert.EXIT_AUTH)
+        self.assertEqual(self.check(FakeClient(list_error=AuthError("401"))), alert.EXIT_AUTH)
 
     def test_unreachable(self):
         self.assertEqual(
-            run_check(FakeClient(list_error=ApiError("418 teapot"))), alert.EXIT_UNREACHABLE
+            self.check(FakeClient(list_error=ApiError("418 teapot"))), alert.EXIT_UNREACHABLE
         )
 
     def test_drift(self):
-        self.assertEqual(
-            run_check(FakeClient(list_body={"nope": []})), alert.EXIT_SCHEMA_DRIFT
-        )
+        self.assertEqual(self.check(FakeClient(list_body={"nope": []})), alert.EXIT_SCHEMA_DRIFT)
 
 
 if __name__ == "__main__":
