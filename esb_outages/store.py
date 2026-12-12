@@ -20,6 +20,7 @@ import sqlite3
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import NamedTuple
 
 SCHEMA_VERSION = 1
 
@@ -168,6 +169,13 @@ def _open_maybe_gzip(path: Path):
     if path.suffix == ".gz":
         return gzip.open(path, "rb")
     return path.open("rb")
+
+
+class _ReplayEvent(NamedTuple):
+    at: str
+    tie: int
+    run: dict | None
+    orphaned: list | None
 
 
 class Store:
@@ -604,9 +612,9 @@ class Store:
         # first_seen / last_seen.
         # On a tie the orphan goes first: its run started no later than it.
         timeline = sorted(
-            [(rec["started_at"], 1, rec, None) for rec in run_records]
-            + [(at, 0, None, records) for at, records in orphans],
-            key=lambda event: event[:2],
+            [_ReplayEvent(rec["started_at"], 1, rec, None) for rec in run_records]
+            + [_ReplayEvent(at, 0, None, records) for at, records in orphans],
+            key=lambda event: (event.at, event.tie),
         )
         return timeline
 
@@ -701,12 +709,12 @@ class Store:
 
         timeline = self._replay_order(run_ids, observations, run_records)
 
-        for _, _, rec, orphaned in timeline:
-            if orphaned is not None:
-                for obs in orphaned:
+        for event in timeline:
+            if event.orphaned is not None:
+                for obs in event.orphaned:
                     n_obs += apply_observation(obs)
                 continue
-            run_obs = self._replay_run(rec, observations, ends, newest)
+            run_obs = self._replay_run(event.run, observations, ends, newest)
             n_runs += 1
             for obs in run_obs:
                 n_obs += apply_observation(obs)
