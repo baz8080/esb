@@ -111,9 +111,15 @@ class Case(NamedTuple):
     end_src: str
     reason: str | None
     chain: list
-    updates: list  # [kind, when, customers]
+    updates: list  # of CaseUpdate
     est: str | None
     ongoing: int
+
+
+class CaseUpdate(NamedTuple):
+    kind: str
+    when: str
+    customers: int | None
 
 
 class Spot(NamedTuple):
@@ -371,7 +377,7 @@ def case_record(outage):
         model.reason_label(outage.reason),
         list(outage.chain),
         [
-            [kind, _short(when), customers]
+            CaseUpdate(kind, _short(when), customers)
             for kind, when, customers in model.timeline(
                 outage.start, outage.end, outage.end_src, outage.segments
             )
@@ -518,9 +524,9 @@ def _chain_html(chain):
     """A repeat fault is a separate interruption, but the reader wants the run."""
     if not chain:
         return ""
-    position, length = chain
+    position, total = chain
     return (
-        f'<div class="repeat">Repeat fault - outage {position} of {length} '
+        f'<div class="repeat">Repeat fault - outage {position} of {total} '
         f"at this location in quick succession</div>"
     )
 
@@ -867,11 +873,11 @@ def fault_spots(outages):
 
 def _spots_html(spots, since):
     rows = "".join(
-        f"<li>{html.escape(loc)}"
+        f"<li>{html.escape(spot.location)}"
         '<span class="fill"></span>'
-        f'<span class="n">{n} faults</span>'
-        f'<span class="p">up to {peak:,} customer{"" if peak == 1 else "s"}</span></li>'
-        for loc, n, peak in spots
+        f'<span class="n">{spot.faults} faults</span>'
+        f'<span class="p">up to {spot.peak:,} customer{"" if spot.peak == 1 else "s"}</span></li>'
+        for spot in spots
     )
     return (
         '<div class="card"><h2>Where faults keep happening '

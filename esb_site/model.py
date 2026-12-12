@@ -469,11 +469,16 @@ def _near(first, second):
     return km(first.lat, first.lon, second.lat, second.lon) <= REPEAT_RADIUS_KM
 
 
+class Chain(NamedTuple):
+    position: int
+    total: int
+
+
 def _tag(run, chains):
     if len(run) < 2:
         return
     for i, outage in enumerate(run):
-        chains[outage.id] = (i + 1, len(run))
+        chains[outage.id] = Chain(i + 1, len(run))
 
 
 def merge_events(outages):

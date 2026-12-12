@@ -164,8 +164,8 @@ var GRADES = {
 var MIN_FAULTS = 5;
 var EST_GRACE_MIN = 5;
 
-// The fields of render.MonthRow, render.NationalMonth and render.Case, which the
-// payload and the shards carry as arrays in this order; asserted against them.
+// The fields of render.MonthRow, NationalMonth, Case, CaseUpdate and model.Chain,
+// which the payload and the shards carry as arrays in this order; asserted.
 var MONTH_ROW = ["cells", "grade", "within", "minutes_lost", "faults", "planned",
                  "customers_hit", "over_compensation", "est_kept", "estimates"];
 var NATIONAL_MONTH = ["minutes_lost", "faults", "planned", "customers_hit", "customer_hours",
@@ -173,7 +173,7 @@ var NATIONAL_MONTH = ["minutes_lost", "faults", "planned", "customers_hit", "cus
 var CASE = ["id", "location", "planned", "customers", "start", "end", "end_src", "reason",
             "chain", "updates", "est", "ongoing"];
 var CASE_UPDATE = ["kind", "when", "customers"];
-var CHAIN = ["position", "length"];
+var CHAIN = ["position", "total"];
 function named(fields, row) {
   if (!row) return row;
   var out = {};
@@ -369,7 +369,7 @@ function renderOverview() {
       '<div class="stats"><div class="counts">' +
         "<b>" + (none ? "–" : monthStats ? monthStats.faults : 0) + "</b><span>faults</span>" +
         "<b>" + (none ? "–" : monthStats ? monthStats.planned : 0) + "</b><span>planned</span></div>" +
-        '<div class="cml"><b>' + (monthStats && monthStats.within != null ? monthStats.within + "%" : "–") +
+        '<div class="cml"><b>' + percent(monthStats && monthStats.within) +
           "</b><br>restored in 4h</div>" +
       '</div><span class="chev">›</span>' +
       '<div class="daycap"></div></div></div>';
@@ -489,7 +489,7 @@ function caseHtml(row) {
     '<span class="tag ' + (planned ? "tag-p" : "tag-f") + '">' + esc(tag) + "</span></div>" +
     '<div class="sum">' + bits.join(" · ") + "</div>" +
     (chain
-      ? '<div class="repeat">Repeat fault - outage ' + chain.position + " of " + chain.length +
+      ? '<div class="repeat">Repeat fault - outage ' + chain.position + " of " + chain.total +
         " at this location in quick succession</div>"
       : "") +
     updateList(ups, planned) + "</div>";

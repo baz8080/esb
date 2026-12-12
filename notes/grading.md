@@ -751,7 +751,7 @@ duration blowing out, not a bad month.
 
 DAPR 2024 was issued **September 2025** and is the newest published as of August
 2026. DAPR 2025 is due around September 2026: when it lands, update
-`ESB_CRU_TARGET_CML`, `ESB_NATIONAL_CML` and `ESB_NATIONAL_CI` together, take
+`ESB_CRU_TARGET_MINUTES_LOST`, `ESB_NATIONAL_MINUTES_LOST` and `ESB_NATIONAL_CI` together, take
 them from the unplanned-target paragraph rather than the summary bullets, and
 re-check the customer count in the same edition.
 

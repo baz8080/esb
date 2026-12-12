@@ -643,6 +643,8 @@ class TestAppFieldNames(unittest.TestCase):
             ("MONTH_ROW", render.MonthRow),
             ("NATIONAL_MONTH", render.NationalMonth),
             ("CASE", render.Case),
+            ("CASE_UPDATE", render.CaseUpdate),
+            ("CHAIN", model.Chain),
         ):
             listed = re.search(rf"var {name} = \[(.*?)\];", app, re.S).group(1)
             self.assertEqual(

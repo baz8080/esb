@@ -19,8 +19,9 @@ carries the comment and punctuation rules. This page carries the rest.
    `MonthRow`, `NationalMonth`) and a field list plus `named()` in
    `site.html`; a test keeps the two in step. Elsewhere unpack
    (`start, end = interval`) or use a named regex group. `[0]` and `[-1]` for
-   first and last are fine. Spell out the regulator's acronyms in names:
-   `minutes_lost`, not `cml`.
+   first and last are fine. Name a measure for what it is: `minutes_lost`,
+   not `cml`. CI and CAIDI keep their acronyms because the tests check them
+   against ESB's published figures under those names.
 3. **One name, one job.** Look for a helper before writing one:
    - UTC record timestamps: `model.parse_utc` and `model.fmt_utc`
    - Dublin wall clock: `model.local`, `model.midnight` and `render._local`
