@@ -13,6 +13,8 @@ uv run python -m esb_outages --data-dir <dir> rebuild   # replay JSONL into esb.
 uv run python -m esb_outages --data-dir <dir> stats
 uv run python -m esb_site --data-dir <dir>              # build out/site/
 uv run --group dev ruff check
+uv run --group dev ruff format --check
+python3 scripts/style_check.py                          # house style on changed lines
 uv run python -m unittest discover -s tests -t .
 ```
 
@@ -140,6 +142,11 @@ Every one of these has already cost someone an hour:
 Decisions go in `notes/`, dated, with the rejected alternatives and their
 numbers. Add a row here when one closes something off — this file carries
 pointers only, never the rationale, or it becomes the thing it exists to fix.
+
+## Style
+
+The naming, function-size and helper rules, and what enforces them, are in
+`docs/code-style.md`.
 
 ## Comments
 
