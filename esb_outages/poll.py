@@ -204,6 +204,20 @@ def _run(data_dir: Path, client: EsbClient, delay_ms: int, deadline: float) -> i
         return _collect(store, client, delay_ms, stop, deadline)
 
 
+def _run_status(partial, drift, left):
+    if partial:
+        status, code = "partial", alert.EXIT_PARTIAL
+    elif drift:
+        status, code = "schema_drift", alert.EXIT_SCHEMA_DRIFT
+    elif left:
+        # Told to stop with work undone. Not an alarm: the list is on disk,
+        # what was fetched is committed, and the next run takes the rest first.
+        status, code = "cut_short", alert.EXIT_OK
+    else:
+        status, code = "ok", alert.EXIT_OK
+    return status, code
+
+
 def _collect(store: Store, client: EsbClient, delay_ms: int, stop: list, deadline: float) -> int:
     started_at = utc_now_iso()
     # Timestamps are only second-resolution, so they cannot identify a run on
@@ -319,16 +333,7 @@ def _collect(store: Store, client: EsbClient, delay_ms: int, stop: list, deadlin
         and failed / attempted > PARTIAL_FAILURE_THRESHOLD
     )
 
-    if partial:
-        status, code = "partial", alert.EXIT_PARTIAL
-    elif drift:
-        status, code = "schema_drift", alert.EXIT_SCHEMA_DRIFT
-    elif left:
-        # Told to stop with work undone. Not an alarm: the list is on disk,
-        # what was fetched is committed, and the next run takes the rest first.
-        status, code = "cut_short", alert.EXIT_OK
-    else:
-        status, code = "ok", alert.EXIT_OK
+    status, code = _run_status(partial, drift, left)
 
     store.finish_run(
         run_id=run_id,
