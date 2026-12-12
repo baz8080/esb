@@ -634,3 +634,19 @@ class TestTheHistoryListing(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestAppFieldNames(unittest.TestCase):
+    def test_the_app_reads_each_array_in_the_order_render_writes_it(self):
+        app = render.SITE_HTML.read_text()
+        for name, row in (
+            ("MONTH_ROW", render.MonthRow),
+            ("NATIONAL_MONTH", render.NationalMonth),
+            ("CASE", render.Case),
+        ):
+            listed = re.search(rf"var {name} = \[(.*?)\];", app, re.S).group(1)
+            self.assertEqual(
+                tuple(re.findall(r'"(\w+)"', listed)),
+                row._fields,
+                f"site.html's {name} has drifted from render.{row.__name__}",
+            )

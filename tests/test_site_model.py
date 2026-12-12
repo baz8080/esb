@@ -1671,9 +1671,8 @@ class TestDublinDisplay(SiteModelCase):
         )
         for surface in (
             '(none ? "no data yet" :',  # national headline
-            'esc(none ? "–" : tile[0])',  # national tiles
-            '(none ? "–" : monthStats ? monthStats[4] : 0)',  # county rows
-            'esc(noDataYet(curMonth) ? "–" : tile[0])',  # county tiles
+            'esc(noDataYet(curMonth) ? "–" : value)',  # national and county tiles
+            '(none ? "–" : monthStats ? monthStats.faults : 0)',  # county rows
             '"No data yet for " + monthLabelLong(curMonth)',  # county list
             'if (noDataYet(ym)) return "There is no data yet for "',  # gate sentence
         ):
@@ -1702,8 +1701,8 @@ class TestDublinDisplay(SiteModelCase):
             return page.split(f"function {name}(", 1)[1].split("\nfunction ", 1)[0]
 
         self.assertIn("ts = local(ts); ref = local(ref);", body("whenAt"))
-        self.assertIn("local(record[4])", body("caseHtml"))
-        self.assertIn("when(local(update[1]))", body("updateLine"))
+        self.assertIn("local(record.start)", body("caseHtml"))
+        self.assertIn("when(local(update.when))", body("updateLine"))
         self.assertIn('timeZone: "Europe/Dublin"', page)
         self.assertIn("D.observed_month === curMonth", page)
 
