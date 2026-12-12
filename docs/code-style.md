@@ -14,23 +14,30 @@ carries the comment and punctuation rules. This page carries the rest.
    the `"2026-08"` month key that the model, the payload and the site's
    script all share. In `site.html`, `D` is the payload, and `notes/` and
    `CLAUDE.md` refer to it by that name (`D.nodata`).
-2. **One name, one job.** Look for a helper before writing one:
+2. **Fields have names, not positions.** `record.est`, not `record[10]`. A
+   row that ships as a JSON array is a `NamedTuple` in Python (`render.Case`,
+   `MonthRow`, `NationalMonth`) and a field list plus `named()` in
+   `site.html`; a test keeps the two in step. Elsewhere unpack
+   (`start, end = interval`) or use a named regex group. `[0]` and `[-1]` for
+   first and last are fine. Spell out the regulator's acronyms in names:
+   `minutes_lost`, not `cml`.
+3. **One name, one job.** Look for a helper before writing one:
    - UTC record timestamps: `model.parse_utc` and `model.fmt_utc`
    - Dublin wall clock: `model.local`, `model.midnight` and `render._local`
    - ESB's own `dd/mm/yyyy` strings: `parse.parse_esb_datetime`
    - Test fixtures, fake servers and quiet runs: `tests/helpers.py`
 
    Two helpers with the same name must do the same thing.
-3. **A function fits a screen**, about 50 lines. Pull steps out into helpers
+4. **A function fits a screen**, about 50 lines. Pull steps out into helpers
    whose names read like an outline.
-4. **One thing per line.** `ruff format` owns layout, so don't pack logic into
+5. **One thing per line.** `ruff format` owns layout, so don't pack logic into
    one long expression.
-5. **A comment gives the reason in a line or two.** Who, when, and PR or issue
+6. **A comment gives the reason in a line or two.** Who, when, and PR or issue
    numbers go in the commit message. If a deliberate owner's rule needs to stay
    in the code, state it as a plain sentence ("Owner's rule: ...") so nobody
    undoes it.
-6. **No dead code**, stale comments or commented-out code.
-7. **CSS reuses shared looks.** Give a look one rule that lists every selector
+7. **No dead code**, stale comments or commented-out code.
+8. **CSS reuses shared looks.** Give a look one rule that lists every selector
    using it, under a comment naming it. Shared looks belong upstream in
    statusui. Class names are words.
 
