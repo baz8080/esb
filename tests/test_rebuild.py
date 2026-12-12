@@ -17,7 +17,7 @@ from esb_outages.client import AuthError
 from esb_outages.poll import run_poll
 from esb_outages.store import Store
 
-from .helpers import FakeClient, detail, make_list
+from .helpers import FakeClient, detail, make_list, quietly
 
 
 class TestRebuild(unittest.TestCase):
@@ -29,7 +29,7 @@ class TestRebuild(unittest.TestCase):
         self._tmp.cleanup()
 
     def poll(self, client):
-        return run_poll(self.data_dir, client=client, delay_ms=0)
+        return quietly(run_poll, self.data_dir, client=client, delay_ms=0)[0]
 
     def run_a_realistic_history(self):
         """Three runs covering the interesting transitions."""
@@ -234,7 +234,7 @@ class TestRebuild(unittest.TestCase):
 
         self.poll(FakeClient(list_body=make_list(detail("fault")),
                              details={detail("fault")["outageId"]: detail("fault")}))
-        run_poll(self.data_dir, client=FakeClient(list_error=AuthError("401")), delay_ms=0)
+        quietly(run_poll, self.data_dir, client=FakeClient(list_error=AuthError("401")), delay_ms=0)
 
         with Store(self.data_dir) as st:
             st.rebuild()
@@ -249,8 +249,8 @@ class TestRebuild(unittest.TestCase):
         self.run_a_realistic_history()
         many = [dict(detail("fault"), outageId=str(3000000 + i)) for i in range(4)]
         by_id = {d["outageId"]: d for d in many}
-        run_poll(self.data_dir, client=FakeClient(list_body=make_list(*many),
-                 details=by_id), delay_ms=0, budget_s=0)
+        quietly(run_poll, self.data_dir, client=FakeClient(list_body=make_list(*many),
+                details=by_id), delay_ms=0, budget_s=0)
         more = [dict(detail("fault"), outageId=str(4000000 + i)) for i in range(4)]
         self.poll(FakeClient(
             list_body=make_list(*more),
@@ -318,7 +318,9 @@ class TestRebuild(unittest.TestCase):
         with poll_lock(self.data_dir) as held:
             self.assertTrue(held)
             for command in ("rebuild", "compact"):
-                self.assertEqual(main(["--data-dir", str(self.data_dir), command]), 1)
+                code, _, err = quietly(main, ["--data-dir", str(self.data_dir), command])
+                self.assertEqual(code, 1)
+                self.assertIn("the lock is held", err)
         self.assertEqual(db.stat().st_ino, inode)
 
     def test_a_malformed_response_neither_kills_the_run_nor_the_rebuild(self):
