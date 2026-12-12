@@ -252,15 +252,34 @@ def _fetch_list(
 
 
 @dataclass
+class _Run:
+    id: str
+    started_at: str
+    n_listed: int
+    n_skipped: int
+    n_todo: int
+
+
+@dataclass
 class _DetailTally:
     fetched: int = 0
     purged: int = 0
-    done: int = 0
+    begun: int = 0  # every fetch started: purged, failed and the rejected one too
     errors: list[str] = field(default_factory=list)
     auth_error: AuthError | None = None
 
 
-def _fetch_details(store, client, run_id, todo, delay_ms, stop, deadline, drift):
+def _fetch_details(
+    store: Store,
+    client: EsbClient,
+    run_id: str,
+    todo: list[str],
+    drift: list[str],
+    *,
+    delay_ms: int,
+    stop: list,
+    deadline: float,
+) -> _DetailTally:
     """Fetch each outage's detail in turn until done, stopped or out of time.
 
     Schema drift in the bodies is appended to `drift`. A rejected key ends the
@@ -275,7 +294,7 @@ def _fetch_details(store, client, run_id, todo, delay_ms, stop, deadline, drift)
         # runs, so a tiny budget still makes progress.
         if stop or (index and time.monotonic() >= deadline):
             break
-        tally.done += 1
+        tally.begun += 1
         observed_at = utc_now_iso()
         try:
             body = client.get_outage_detail(outage_id)
@@ -336,33 +355,41 @@ def _collect(store: Store, client: EsbClient, delay_ms: int, stop: list, deadlin
     skipped = len(listed_ids) - len(todo)
 
     # --- details ----------------------------------------------------------
-    tally = _fetch_details(store, client, run_id, todo, delay_ms, stop, deadline, drift)
-    if tally.auth_error is not None:
-        store.finish_run(
-            run_id=run_id,
-            started_at_utc=started_at,
-            finished_at_utc=utc_now_iso(),
-            status="auth_error",
-            exit_code=alert.EXIT_AUTH,
-            n_listed=len(listed_ids),
-            n_detail_fetched=tally.fetched,
-            n_detail_skipped=skipped,
-            n_errors=len(tally.errors) + 1,
-            error_summary="; ".join(tally.errors[:9] + [str(tally.auth_error)]),
-        )
-        return alert.fail(
-            alert.auth_banner(client.masked_key, str(tally.auth_error)), alert.EXIT_AUTH
-        )
-
-    return _finish(store, run_id, started_at, listed_ids, skipped, todo, tally, drift)
+    tally = _fetch_details(
+        store, client, run_id, todo, drift, delay_ms=delay_ms, stop=stop, deadline=deadline
+    )
+    run = _Run(run_id, started_at, len(listed_ids), skipped, len(todo))
+    return _record_outcome(store, client, run, tally, drift)
 
 
-def _finish(store, run_id, started_at, listed_ids, skipped, todo, tally, drift):
+def _record_rejected_key(store: Store, client: EsbClient, run: _Run, tally: _DetailTally) -> int:
+    """The key died mid-run: recorded with the errors before it, and no more fetches."""
+    store.finish_run(
+        run_id=run.id,
+        started_at_utc=run.started_at,
+        finished_at_utc=utc_now_iso(),
+        status="auth_error",
+        exit_code=alert.EXIT_AUTH,
+        n_listed=run.n_listed,
+        n_detail_fetched=tally.fetched,
+        n_detail_skipped=run.n_skipped,
+        n_errors=len(tally.errors) + 1,
+        error_summary="; ".join(tally.errors[:9] + [str(tally.auth_error)]),
+    )
+    return alert.fail(alert.auth_banner(client.masked_key, str(tally.auth_error)), alert.EXIT_AUTH)
+
+
+def _record_outcome(
+    store: Store, client: EsbClient, run: _Run, tally: _DetailTally, drift: list[str]
+) -> int:
     """Record how the run went, print its summary and return its exit code."""
-    fetched, purged, done, errors = tally.fetched, tally.purged, tally.done, tally.errors
-    attempted = done - purged
+    if tally.auth_error is not None:
+        return _record_rejected_key(store, client, run, tally)
+
+    fetched, purged, errors = tally.fetched, tally.purged, tally.errors
+    attempted = tally.begun - purged
     failed = len(errors)
-    left = len(todo) - done
+    left = run.n_todo - tally.begun
     partial = (
         attempted > 0
         and failed >= PARTIAL_FAILURE_MIN
@@ -372,22 +399,22 @@ def _finish(store, run_id, started_at, listed_ids, skipped, todo, tally, drift):
     status, code = _run_status(partial, drift, left)
 
     store.finish_run(
-        run_id=run_id,
-        started_at_utc=started_at,
+        run_id=run.id,
+        started_at_utc=run.started_at,
         finished_at_utc=utc_now_iso(),
         status=status,
         exit_code=code,
-        n_listed=len(listed_ids),
+        n_listed=run.n_listed,
         n_detail_fetched=fetched,
-        n_detail_skipped=skipped,
+        n_detail_skipped=run.n_skipped,
         n_errors=failed,
         error_summary="; ".join(errors[:10]) or None,
     )
     store.conn.commit()
 
     print(
-        f"run {started_at}: {len(listed_ids)} listed, {fetched} fetched, "
-        f"{skipped} cached, {purged} purged, {failed} failed"
+        f"run {run.started_at}: {run.n_listed} listed, {fetched} fetched, "
+        f"{run.n_skipped} cached, {purged} purged, {failed} failed"
         + (f", cut short with {left} left for the next run" if left else "")
     )
 
