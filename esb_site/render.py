@@ -156,8 +156,8 @@ def build(outages, sa_index, now, until):
                 month_stats["cells"],
                 month_stats["grade"],
                 None if month_stats["within"] is None else round(month_stats["within"], 1),
-                # a month's row on a month's clock; `cml` is the annual rate
-                round(month_stats["cml_month"], 1),
+                # a month's row on a month's clock; `minutes_lost_annualised` is the annual rate
+                round(month_stats["minutes_lost_month"], 1),
                 month_stats["faults"],
                 month_stats["planned"],
                 month_stats["customers_hit"],
@@ -186,11 +186,11 @@ def build(outages, sa_index, now, until):
         )
         est_kept, estimates = model.estimate_share(judged)
         national[ym] = [
-            round(model.national_cml(outages, until, ym, annualised=False), 1),
+            round(model.national_minutes_lost(outages, until, ym, annualised=False), 1),
             model.event_count(faults),
             model.event_count(live) - model.event_count(faults),
             sum(outage.customers for outage in faults),
-            round(sum(outage.customer_minutes(lo, hi) for outage in faults) / 60.0, 1),
+            round(sum(outage.customer_minutes_lost(lo, hi) for outage in faults) / 60.0, 1),
             None if not seen else round(100.0 * within / seen, 1),
             None if est_kept is None else round(est_kept, 1),
             estimates,
@@ -263,16 +263,16 @@ def build(outages, sa_index, now, until):
         "compare": {
             # the one annual figure left, for the paragraph that argues with
             # ESB's own yearly number; every other figure on the site is a month
-            "cml": round(model.national_cml(calm, until), 1),
+            "minutes_lost": round(model.national_minutes_lost(calm, until), 1),
             "caidi": round(model.national_caidi(calm, until) or 0),
-            "esb_caidi": round(model.ESB_NATIONAL_CML / model.ESB_NATIONAL_CI),
+            "esb_caidi": round(model.ESB_NATIONAL_MINUTES_LOST / model.ESB_NATIONAL_CI),
             "bias": round((model.national_ci(calm, until) / model.ESB_NATIONAL_CI - 1) * 100),
         },
         "start": model.local(model.COLLECTION_START).strftime("%-d %B %Y"),
         "months": months,
         "esb": {
-            "national": model.ESB_NATIONAL_CML,
-            "target": model.ESB_CRU_TARGET_CML,
+            "national": model.ESB_NATIONAL_MINUTES_LOST,
+            "target": model.ESB_CRU_TARGET_MINUTES_LOST,
             "hours": model.CHARTER_TARGET_HOURS,
             "share": model.CHARTER_TARGET_SHARE,
         },
@@ -831,7 +831,7 @@ def county_csv(outages):
                 model.fmt_utc(outage.est),
                 model.fmt_utc(outage.first_est),
                 int(outage.ongoing),
-                round(outage.customer_minutes(outage.start, outage.end)),
+                round(outage.customer_minutes_lost(outage.start, outage.end)),
                 outage.chain[0] if outage.chain else "",
                 outage.chain[1] if outage.chain else "",
                 outage.lat,

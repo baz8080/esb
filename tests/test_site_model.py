@@ -307,7 +307,7 @@ class TestCustomerMinutes(SiteModelCase):
         outages, _, _ = self.load()
         outage = outages[0]
         lo = datetime(2026, 8, 1, tzinfo=UTC)
-        self.assertAlmostEqual(outage.customer_minutes(lo, NOW) / 60.0, 140.0, places=3)
+        self.assertAlmostEqual(outage.customer_minutes_lost(lo, NOW) / 60.0, 140.0, places=3)
 
     def test_nothing_accrues_outside_the_window(self):
         first_poll = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
@@ -315,7 +315,7 @@ class TestCustomerMinutes(SiteModelCase):
         outages, _, _ = self.load()
         outage = outages[0]
         after = datetime(2026, 8, 11, tzinfo=UTC)
-        self.assertEqual(outage.customer_minutes(after, NOW), 0.0)
+        self.assertEqual(outage.customer_minutes_lost(after, NOW), 0.0)
 
 
 class TestEventMerging(SiteModelCase):
@@ -372,7 +372,7 @@ class TestEventMerging(SiteModelCase):
         self.split_fault()
         outages, _, _ = self.load()
         lo = datetime(2026, 8, 1, tzinfo=UTC)
-        self.assertAlmostEqual(outages[0].customer_minutes(lo, NOW) / 60.0, 1300.0, places=3)
+        self.assertAlmostEqual(outages[0].customer_minutes_lost(lo, NOW) / 60.0, 1300.0, places=3)
 
     def test_a_record_lingering_past_a_confirmed_restore_does_not_downgrade_it(self):
         """The feed leaves a Fault row up briefly after the last section is back."""
@@ -478,7 +478,7 @@ class TestEventMerging(SiteModelCase):
         outages, _, _ = self.load()
         self.assertEqual(len(outages), 1)
         day = (first_poll, first_poll + timedelta(days=1))
-        self.assertEqual(outages[0].customer_minutes(*day), 100 * 120)
+        self.assertEqual(outages[0].customer_minutes_lost(*day), 100 * 120)
 
     def test_the_merged_timeline_reports_customers_still_off(self):
         """Not one line per restored section, which says nothing to a reader."""
@@ -729,7 +729,7 @@ class TestCountyMonth(SiteModelCase):
         )
         self.assertEqual(month_stats["planned"], 1)
         self.assertEqual(month_stats["faults"], 0)
-        self.assertEqual(month_stats["cml"], 0.0)
+        self.assertEqual(month_stats["minutes_lost_annualised"], 0.0)
         self.assertEqual(month_stats["customers_hit"], 0)
 
     def test_cells_cover_the_whole_month_and_mark_the_unobserved(self):
@@ -761,7 +761,7 @@ class TestCountyMonth(SiteModelCase):
     def test_the_row_shows_the_month_and_not_the_year(self):
         """Every number on a month's row is that month's, CML included.
 
-        `cml` is the same figure annualised - a year's clock - and the page has
+        `minutes_lost_annualised` is the same figure annualised - a year's clock - and the page has
         no room to say which of the two a reader is looking at, so the payload
         carries the month's own minutes per customer.
         """
@@ -771,10 +771,12 @@ class TestCountyMonth(SiteModelCase):
         month_stats = model.county_month(
             outages, "Dublin", index.customers["Dublin"], "2026-08", NOW, self.until
         )
-        self.assertGreater(month_stats["cml_month"], 0)
-        self.assertGreater(month_stats["cml"], month_stats["cml_month"])
+        self.assertGreater(month_stats["minutes_lost_month"], 0)
+        self.assertGreater(
+            month_stats["minutes_lost_annualised"], month_stats["minutes_lost_month"]
+        )
         row = render.build(outages, index, NOW, self.until)[0]["stats"]["Dublin"]
-        self.assertEqual(row["2026-08"][3], round(month_stats["cml_month"], 1))
+        self.assertEqual(row["2026-08"][3], round(month_stats["minutes_lost_month"], 1))
 
     def test_a_month_too_short_to_judge_is_left_ungraded(self):
         outages, _, index = self.load()

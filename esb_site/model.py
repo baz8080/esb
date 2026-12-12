@@ -2,8 +2,10 @@
 
 The unit of measurement here is the one Irish electricity is actually regulated
 in: **Customer Minutes Lost** (CML), the minutes an average customer spends
-without supply. ESB Networks reports it annually, the CRU sets an incentivised
-target for it, and money changes hands over the gap. That gives this site
+without supply. Here that per-customer figure is `minutes_lost`, and the sum it
+is divided from, customers off times minutes off, is `customer_minutes_lost`.
+ESB Networks reports CML annually, the CRU sets an incentivised target for it,
+and money changes hands over the gap. That gives this site
 something the sibling water site never had - a scale it did not have to invent.
 
 See notes/grading.md for the published figures the grade bands sit on, and
@@ -67,8 +69,8 @@ MINUTES_PER_YEAR = 365.0 * 24 * 60
 # DAPR 2024 was issued September 2025 and is the newest published; DAPR 2025 is
 # due around September 2026. Reported on the page for comparison; see
 # notes/grading.md for why they do not set the grade.
-ESB_CRU_TARGET_CML = 78.7
-ESB_NATIONAL_CML = 117.47
+ESB_CRU_TARGET_MINUTES_LOST = 78.7
+ESB_NATIONAL_MINUTES_LOST = 117.47
 ESB_NATIONAL_CI = 1.38
 
 # --- Grade bands ------------------------------------------------------------
@@ -700,7 +702,7 @@ class Outage(NamedTuple):
             return None
         return self.end - self.first_est < ESTIMATE_GRACE
 
-    def customer_minutes(self, lo, hi):
+    def customer_minutes_lost(self, lo, hi):
         """Customer-minutes accrued inside [lo, hi).
 
         Integrated over the reported customer count rather than multiplying one
@@ -1010,7 +1012,7 @@ def county_month(outages, county, customers, ym, now, until):
     observed_minutes = max((hi - lo).total_seconds() / 60.0, 1.0)
     observed_days = observed_minutes / 1440.0
 
-    fault_cm = planned_cm = 0.0
+    fault_customer_minutes_lost = planned_customer_minutes_lost = 0.0
     faults = planned = 0
     customers_hit = 0
     # The charter measure judges a fault in the month it started, however long
@@ -1026,13 +1028,13 @@ def county_month(outages, county, customers, ym, now, until):
             continue
         if not overlaps(outage, lo, hi):
             continue
-        minutes_lost = outage.customer_minutes(lo, hi)
+        customer_minutes_lost = outage.customer_minutes_lost(lo, hi)
         if outage.planned:
             planned += 1
-            planned_cm += minutes_lost
+            planned_customer_minutes_lost += customer_minutes_lost
         else:
             faults += 1
-            fault_cm += minutes_lost
+            fault_customer_minutes_lost += customer_minutes_lost
             customers_hit += outage.customers
             if lo <= outage.start < hi:
                 hours = outage.minutes / 60.0
@@ -1059,8 +1061,8 @@ def county_month(outages, county, customers, ym, now, until):
                     per_day_fault[day] += seg_customers * (seg - cur).total_seconds() / 60.0
                 cur = seg
 
-    cml = fault_cm / customers
-    annualised = cml * MINUTES_PER_YEAR / observed_minutes
+    minutes_lost = fault_customer_minutes_lost / customers
+    annualised = minutes_lost * MINUTES_PER_YEAR / observed_minutes
     year, month = int(ym[:4]), int(ym[5:7])
     cells = []
     # Never from the bounds: a Dublin March is 23 hours short and October 25 long.
@@ -1087,8 +1089,8 @@ def county_month(outages, county, customers, ym, now, until):
     return {
         "cells": "".join(str(c) for c in cells),
         "within": within,
-        "cml": annualised,
-        "cml_month": cml,
+        "minutes_lost_annualised": annualised,
+        "minutes_lost_month": minutes_lost,
         "grade": grade(within) if gradeable else None,
         "faults": faults,
         "planned": planned,
@@ -1096,8 +1098,8 @@ def county_month(outages, county, customers, ym, now, until):
         "over_compensation": over_compensation,
         "est_kept": est_kept,
         "estimates": estimates,
-        "fault_hours": fault_cm / 60.0,
-        "planned_hours": planned_cm / 60.0,
+        "fault_hours": fault_customer_minutes_lost / 60.0,
+        "planned_hours": planned_customer_minutes_lost / 60.0,
         "observed_days": observed_days,
     }
 
@@ -1171,11 +1173,11 @@ def national_caidi(outages, until):
     interrupted = sum(outage.customers for outage in faults if outage.start and outage.start >= lo)
     if not interrupted:
         return None
-    return sum(outage.customer_minutes(lo, hi) for outage in faults) / interrupted
+    return sum(outage.customer_minutes_lost(lo, hi) for outage in faults) / interrupted
 
 
-def national_cml(outages, until, ym=None, annualised=True):
-    """Unplanned CML across the whole network.
+def national_minutes_lost(outages, until, ym=None, annualised=True):
+    """Unplanned customer minutes lost across the whole network.
 
     Annualised, this is the number that anchors the site's credibility: it is
     directly comparable to the figure ESB Networks publishes each year, and the
@@ -1188,9 +1190,9 @@ def national_cml(outages, until, ym=None, annualised=True):
         lo, hi = observed_window(ym, until)
     else:
         lo, hi = COLLECTION_START, until
-    total = sum(outage.customer_minutes(lo, hi) for outage in outages if not outage.planned)
-    cml = total / NATIONAL_CUSTOMERS
+    total = sum(outage.customer_minutes_lost(lo, hi) for outage in outages if not outage.planned)
+    minutes_lost = total / NATIONAL_CUSTOMERS
     if not annualised:
-        return cml
+        return minutes_lost
     minutes = max((hi - lo).total_seconds() / 60.0, 1.0)
-    return cml * MINUTES_PER_YEAR / minutes
+    return minutes_lost * MINUTES_PER_YEAR / minutes
