@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 import statusui
 
 from esb_site import model, render
+from tests.helpers import text_of
 from tests.test_site_model import SiteModelCase, detail
 
 # Late enough that July, August and September are all in the month list, and
@@ -45,11 +46,6 @@ class CountyPageCase(SiteModelCase):
         cells = re.findall(r"<td>(.*?)</td>", row)
         # the first heading is the row's own <th>, which is not a <td>
         return cells[heads.index(heading) - 1]
-
-    def text_of(self, page):
-        """The page as a reader with no stylesheet would read it."""
-        body = re.sub(r"<(script|style).*?</\1>", "", page, flags=re.S)
-        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", body)).strip()
 
 
 class TestTheSubjectIsACounty(CountyPageCase):
@@ -447,7 +443,7 @@ class TestAnUngradedMonthSaysWhy(CountyPageCase):
         self.poll(datetime(2026, 9, 2, 20, 0, tzinfo=UTC), n_listed=1)
         page = self.render_county(now=datetime(2026, 9, 2, 20, 0, tzinfo=UTC))
         self.assertIn('<div class="ungraded">September 2026 is too new to grade.', page)
-        self.assertIn("September 2026 is too new to grade", self.text_of(page))
+        self.assertIn("September 2026 is too new to grade", text_of(page))
 
     def test_a_month_that_can_never_reach_five_days_promises_no_date(self):
         """Collection opened at 21:02 on 31 July, so July holds two hours and
@@ -510,7 +506,7 @@ class TestAnUngradedMonthSaysWhy(CountyPageCase):
         self.observe(detail("1"), datetime(2026, 8, 10, 10, 0, tzinfo=UTC))
         self.poll(datetime(2026, 9, 10, 0, 0, tzinfo=UTC), n_listed=1)
         page = self.render_county()
-        self.assertIn("Too few faults in September 2026", self.text_of(page))
+        self.assertIn("Too few faults in September 2026", text_of(page))
 
     def test_the_app_carries_the_same_sentences(self):
         """Three surfaces show the same dash - this page, the app's county view
@@ -573,7 +569,7 @@ class TestThePageStandsAlone(CountyPageCase):
         self.assertNotIn("data.js", page)
         self.assertNotIn("ESB_DATA", page)
         self.assertNotIn("ESB_CASES", page)
-        self.assertGreater(len(self.text_of(page)), 600)
+        self.assertGreater(len(text_of(page)), 600)
 
     def test_no_template_marker_survives(self):
         self.observe(detail("1"), datetime(2026, 8, 10, 10, 0, tzinfo=UTC))

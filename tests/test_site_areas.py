@@ -18,6 +18,7 @@ from pathlib import Path
 
 from esb_site import model, render
 from esb_site.model import SA_TOWNS_PATH
+from tests.helpers import text_of
 from tests.test_site_model import SiteModelCase, detail
 
 # Late enough that July, August and September are all in the month list.
@@ -205,10 +206,6 @@ class AreaSiteCase(SiteModelCase):
         self.assertTrue(body.startswith("window.ESB_PLACES = "))
         return json.loads(body.split(" = ", 1)[1].rstrip(";\n"))
 
-    def text_of(self, page):
-        body = re.sub(r"<(script|style).*?</\1>", "", page, flags=re.S)
-        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", body)).strip()
-
 
 class TestTheSearchIndex(AreaSiteCase):
     """search.js is what the box fetches on the first keystroke. A name with a
@@ -288,7 +285,7 @@ class TestThePage(AreaSiteCase):
         self.assertNotIn("data.js", page)
         self.assertNotIn("ESB_DATA", page)
         self.assertNotIn("ESB_CASES", page)
-        self.assertGreater(len(self.text_of(page)), 400)
+        self.assertGreater(len(text_of(page)), 400)
 
     def test_it_says_the_pin_is_the_fault_not_the_footprint(self):
         """The one thing this page must not overclaim. ESB publishes a point
