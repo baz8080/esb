@@ -8,7 +8,7 @@ from pathlib import Path
 from tests.test_scripts import GIT_ENV, git
 
 REPO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO / "scripts"))
+sys.path.insert(0, str(REPO / "tools"))
 import style_check  # noqa: E402
 
 EM_DASH = "\u2014"
@@ -151,7 +151,7 @@ class AgainstARepoCase(unittest.TestCase):
 
     def run_check(self, *args):
         return subprocess.run(
-            [sys.executable, str(REPO / "scripts" / "style_check.py"), *args],
+            [sys.executable, str(REPO / "tools" / "style_check.py"), *args],
             cwd=self.root,
             capture_output=True,
             text=True,

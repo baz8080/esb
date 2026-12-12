@@ -46,7 +46,7 @@ jobs:
         run: uv run ruff format --check
 
       - name: Style on changed lines
-        run: python3 scripts/style_check.py --base HEAD^1
+        run: python3 tools/style_check.py --base HEAD^1
 
   test:
     if: github.event.pull_request.draft != true

@@ -29,7 +29,7 @@ def main():
     if path.endswith(".py"):
         format_file(path)
     check = subprocess.run(
-        [sys.executable, str(REPO / "scripts" / "style_check.py"), path],
+        [sys.executable, str(REPO / "tools" / "style_check.py"), path],
         cwd=REPO,
         capture_output=True,
         text=True,

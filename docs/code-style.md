@@ -43,7 +43,7 @@ file as its own PR.
   `.git-blame-ignore-revs`. Run
   `git config blame.ignoreRevsFile .git-blame-ignore-revs` once to make blame
   skip it.
-- **`scripts/style_check.py`** reads only the lines a branch adds or changes.
+- **`tools/style_check.py`** reads only the lines a branch adds or changes.
   It refuses three things:
   - one-letter names in Python, and in JavaScript in `.js` and `.html` files
   - comments that name a person and a date

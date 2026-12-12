@@ -4,8 +4,8 @@ Checks one-letter names, comments that name a person and a date, and em
 dashes. Old lines are left alone: docs/code-style.md says why. Exit 0 when
 clean, 1 on findings, 2 when it could not look.
 
-    python3 scripts/style_check.py              # against the newer of main, origin/main
-    python3 scripts/style_check.py --base HEAD^1  # a PR's merge commit in CI
+    python3 tools/style_check.py              # against the newer of main, origin/main
+    python3 tools/style_check.py --base HEAD^1  # a PR's merge commit in CI
 """
 
 import argparse

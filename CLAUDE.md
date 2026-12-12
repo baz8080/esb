@@ -14,7 +14,7 @@ uv run python -m esb_outages --data-dir <dir> stats
 uv run python -m esb_site --data-dir <dir>              # build out/site/
 uv run --group dev ruff check
 uv run --group dev ruff format --check
-python3 scripts/style_check.py                          # house style on changed lines
+python3 tools/style_check.py                          # house style on changed lines
 uv run python -m unittest discover -s tests -t .
 ```
 
