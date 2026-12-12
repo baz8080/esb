@@ -149,19 +149,21 @@ def build(outages, sa_index, now, until):
         rows = by_county.get(county, [])
         per_month = {}
         for ym in months:
-            s = model.county_month(rows, county, sa_index.customers[county], ym, now, until)
+            month_stats = model.county_month(
+                rows, county, sa_index.customers[county], ym, now, until
+            )
             per_month[ym] = [
-                s["cells"],
-                s["grade"],
-                None if s["within"] is None else round(s["within"], 1),
+                month_stats["cells"],
+                month_stats["grade"],
+                None if month_stats["within"] is None else round(month_stats["within"], 1),
                 # a month's row on a month's clock; `cml` is the annual rate
-                round(s["cml_month"], 1),
-                s["faults"],
-                s["planned"],
-                s["customers_hit"],
-                s["over_compensation"],
-                None if s["est_kept"] is None else round(s["est_kept"], 1),
-                s["estimates"],
+                round(month_stats["cml_month"], 1),
+                month_stats["faults"],
+                month_stats["planned"],
+                month_stats["customers_hit"],
+                month_stats["over_compensation"],
+                None if month_stats["est_kept"] is None else round(month_stats["est_kept"], 1),
+                month_stats["estimates"],
             ]
         stats[county] = per_month
 

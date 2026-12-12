@@ -1725,10 +1725,10 @@ class TestAMonthTheDataHasNotReached(SiteModelCase):
         self.poll(seen)
         outages, _, index = self.load(datetime(2026, 10, 1, 0, 20, tzinfo=UTC))
         now = datetime(2026, 10, 1, 0, 20, tzinfo=UTC)
-        s = model.county_month(
+        month_stats = model.county_month(
             outages, "Dublin", index.customers["Dublin"], "2026-10", now, self.until
         )
-        self.assertEqual((s["faults"], s["planned"]), (0, 0))
+        self.assertEqual((month_stats["faults"], month_stats["planned"]), (0, 0))
         data = render.build(outages, index, now, self.until)[0]
         self.assertEqual(data["national"]["2026-10"][1:3], [0, 0])
         self.assertNotIn("2026-10", render.shard(outages, ["2026-09", "2026-10"], self.until))
