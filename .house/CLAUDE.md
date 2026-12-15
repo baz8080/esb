@@ -8,6 +8,7 @@ one, it names the rule and gives the reason.
 This repo is written in: python, javascript, html-css. Its changed-lines style check is `python3 tools/style_check.py`.
 
 @style/general.md
+@style/practice.md
 @style/writing.md
 @style/python.md
 @style/javascript.md
