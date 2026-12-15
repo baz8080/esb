@@ -1,5 +1,9 @@
 # Working in this repository
 
+<!-- house-style:begin - managed by baz8080/baz8080-house-style; change it there, not here -->
+@.house/CLAUDE.md
+<!-- house-style:end -->
+
 Two things live here: `esb_outages`, a collector that snapshots ESB Networks'
 PowerCheck API every 30 minutes, and `esb_site`, a static site generator that
 turns the result into https://baz8080.github.io/esb. **Both run on the standard
