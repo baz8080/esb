@@ -48,4 +48,9 @@ Its blind spots:
   the edit hook alone.
 - In JavaScript it reads declarations, function parameters and block-bodied arrows by
   pattern, not by parsing, so a one-letter name it does not expect there gets past it.
-- It does not allow the plane coordinates `x`, `y` and `z` that rule 1 does.
+- It is stricter than rule 1 on the plane coordinates `x`, `y` and `z`: it refuses
+  them, because it cannot tell a coordinate from any other one-letter name.
+
+Nothing formats JavaScript, HTML or CSS here. The page scripts are inline in the
+templates and the repo has no Node toolchain, so `.prettierrc.json` is unused and
+the edit hook formats Python only.
