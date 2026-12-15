@@ -75,7 +75,7 @@ class PythonNamesCase(unittest.TestCase):
         self.assertEqual(len(messages("a.py", source)), 2)
 
     def test_a_loop_counter_is_allowed(self):
-        source = "for i in range(3):\n    pass\n"
+        source = "for i in range(3):\n    for k in range(2):\n        pass\n"
         self.assertEqual(messages("a.py", source), [])
 
     def test_only_changed_lines_are_read(self):

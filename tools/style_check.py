@@ -22,7 +22,7 @@ CHECKED_SUFFIXES = (".py", ".html", ".js", ".css", ".sh", ".md")
 # Outside a comprehension or a lambda, the throwaway name is the only one-letter
 # name allowed, and loop counters the only others.
 THROWAWAY = {"_"}
-COUNTERS = {"i", "j"}
+COUNTERS = {"i", "j", "k"}
 MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
 
 DATE = re.compile(
