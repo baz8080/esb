@@ -128,9 +128,7 @@ class TestNormalize(unittest.TestCase):
         # applied live and on every rebuild, so it must not raise
         body = dict(detail("fault"), startTime=202607311000, estRestoreTime=["x"])
         normalized = normalize_detail(body)
-        self.assertEqual(
-            (normalized["start_time_utc"], normalized["est_restore_time_utc"]), (None, None)
-        )
+        self.assertEqual((normalized["start_time_utc"], normalized["est_restore_time_utc"]), (None, None))
 
     def test_empty_strings_become_null(self):
         normalized = normalize_detail(detail("restored"))

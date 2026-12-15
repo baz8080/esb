@@ -27,9 +27,7 @@ fcntl.flock(int(sys.argv[3]), fcntl.LOCK_EX)
 
 
 def git(cwd, *args):
-    return subprocess.run(
-        ["git", *args], cwd=cwd, check=True, capture_output=True, text=True, env=GIT_ENV
-    ).stdout
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True, env=GIT_ENV).stdout
 
 
 GIT_ENV = {
@@ -277,9 +275,7 @@ class TestWrapper(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.bin = Path(self._tmp.name)
         (self.bin / "id").write_text("#!/bin/sh\necho 0\n")
-        (self.bin / "sudo").write_text(
-            '#!/bin/sh\nprintf "%s\\n" "$@" > "$RECORD.argv"\nenv > "$RECORD.env"\n'
-        )
+        (self.bin / "sudo").write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$RECORD.argv"\nenv > "$RECORD.env"\n')
         for name in ("id", "sudo"):
             (self.bin / name).chmod(0o755)
 

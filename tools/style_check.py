@@ -29,9 +29,7 @@ DATE = re.compile(
     r"\b20\d\d-\d\d-\d\d\b"
     r"|\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? \d{1,2},? 20\d\d\b"
 )
-PERSON = re.compile(
-    rf"@[A-Za-z][\w-]+|\b(by|per|asked|said|from|thanks to)\s+(?!(?:{MONTHS})\b)[A-Z][a-z]+\b"
-)
+PERSON = re.compile(rf"@[A-Za-z][\w-]+|\b(by|per|asked|said|from|thanks to)\s+(?!(?:{MONTHS})\b)[A-Z][a-z]+\b")
 JS_ONE_LETTER = re.compile(
     r"\b(?:var|let|const)\s+(?P<declared>[A-Za-z])\b"
     r"|\bfunction\s+\w+\s*\((?P<named_params>[^)]*)\)"
@@ -99,9 +97,7 @@ def branch_changes(base):
         *_globs(),
     )
     changed = changed_lines(diff)
-    untracked = git(
-        "-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard", "--", *_globs()
-    )
+    untracked = git("-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard", "--", *_globs())
     for path in untracked.splitlines():
         line_count = len(Path(path).read_text(errors="replace").splitlines())
         changed[path] = set(range(1, line_count + 1))
@@ -183,9 +179,7 @@ def script_findings(source, lines):
             comments.append((number, comment))
         for match in JS_ONE_LETTER.finditer(code):
             declared = match["declared"] or match["arrow_param"]
-            parameters = (
-                match["named_params"] or match["anon_params"] or match["arrow_params"] or ""
-            ).split(",")
+            parameters = (match["named_params"] or match["anon_params"] or match["arrow_params"] or "").split(",")
             short = [declared] if declared else [part.strip() for part in parameters]
             for name in short:
                 if len(name) == 1 and name.isalpha() and name not in THROWAWAY | COUNTERS:

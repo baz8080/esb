@@ -294,9 +294,7 @@ class Store:
         )
         self.record_run(**fields)
 
-    def write_observation_raw(
-        self, run_id: str, observed_at: str, outage_id: str, http_status: int, body
-    ) -> None:
+    def write_observation_raw(self, run_id: str, observed_at: str, outage_id: str, http_status: int, body) -> None:
         self._append_raw(
             "observations",
             _month_of(observed_at),
@@ -310,9 +308,7 @@ class Store:
         )
 
     def raw_files(self, kind: str) -> list[Path]:
-        found = list(self.raw_dir.glob(f"{kind}-*.jsonl")) + list(
-            self.raw_dir.glob(f"{kind}-*.jsonl.gz")
-        )
+        found = list(self.raw_dir.glob(f"{kind}-*.jsonl")) + list(self.raw_dir.glob(f"{kind}-*.jsonl.gz"))
         return sorted(found, key=lambda p: p.name)
 
     def iter_raw(self, kind: str):
@@ -351,9 +347,7 @@ class Store:
 
     # ---- applying observations ------------------------------------------
 
-    def _record_change(
-        self, outage_id: str, observed_at: str, source: str, field: str, old, new
-    ) -> None:
+    def _record_change(self, outage_id: str, observed_at: str, source: str, field: str, old, new) -> None:
         self.conn.execute(
             "INSERT INTO outage_change"
             " (outage_id, observed_at_utc, source, field, old_value, new_value)"
@@ -502,11 +496,7 @@ class Store:
                 return 5
             return None
 
-        ranked = [
-            (rank, index, oid)
-            for index, oid in enumerate(outage_ids)
-            if (rank := urgency(oid)) is not None
-        ]
+        ranked = [(rank, index, oid) for index, oid in enumerate(outage_ids) if (rank := urgency(oid)) is not None]
         return [oid for _, _, oid in sorted(ranked)]
 
     def apply_detail(self, observed_at: str, normalized: dict) -> int:
@@ -630,9 +620,7 @@ class Store:
         # are all derivable from the raw log, and they are what tells you
         # whether the dormancy back-off is working.
         run_obs = observations.get(run_id, [])
-        fetched = sum(
-            1 for o in run_obs if o.get("http_status") == 200 and isinstance(o.get("body"), dict)
-        )
+        fetched = sum(1 for o in run_obs if o.get("http_status") == 200 and isinstance(o.get("body"), dict))
         purged = sum(1 for o in run_obs if o.get("http_status") == 404)
         errors = sum(1 for o in run_obs if o.get("http_status") not in (200, 404))
         # as poll counts them: object items only, and a list call that
@@ -724,8 +712,7 @@ class Store:
             print(f"replayed {n_runs} runs and {n_obs} detail observations")
             if lost_starts:
                 print(
-                    f"  {lost_starts} run(s) had lost their start line; "
-                    "recorded from their end line",
+                    f"  {lost_starts} run(s) had lost their start line; recorded from their end line",
                     file=sys.stderr,
                 )
             for problem in self.malformed_lines:
@@ -761,9 +748,7 @@ class Store:
             "SELECT COUNT(*) n, MIN(started_at_utc) first, MAX(started_at_utc) last FROM run"
         ).fetchone()
         changes = conn.execute("SELECT COUNT(*) n FROM outage_change").fetchone()
-        raw_bytes = sum(
-            p.stat().st_size for kind in ("runs", "observations") for p in self.raw_files(kind)
-        )
+        raw_bytes = sum(p.stat().st_size for kind in ("runs", "observations") for p in self.raw_files(kind))
         recent = conn.execute(
             "SELECT started_at_utc, status, n_listed, n_detail_fetched,"
             " n_detail_skipped, n_errors FROM run"

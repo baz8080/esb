@@ -151,9 +151,7 @@ class TestTheMonthTable(CountyPageCase):
         # the heading chip is one month's letter and the card that named that
         # month is gone, so the title has to name it
         self.assertIn("Grade A in August 2026:", render._grade_chip("A", "August 2026"))
-        self.assertRegex(
-            self.page, r'<div class="chead"><span[^>]*title="Too few faults in \w+ 2026'
-        )
+        self.assertRegex(self.page, r'<div class="chead"><span[^>]*title="Too few faults in \w+ 2026')
         app = render.SITE_HTML.read_text()
         for grade, band in render.GRADES.items():
             self.assertIn(band, app, f"site.html has drifted from GRADES[{grade}]")
@@ -262,9 +260,7 @@ class TestTheEstimateColumn(CountyPageCase):
     def test_the_heading_says_what_counts(self):
         self.observe(detail("1"), datetime(2026, 8, 10, 10, 0, tzinfo=UTC))
         self.poll(datetime(2026, 9, 1, 0, 0, tzinfo=UTC), n_listed=1)
-        head = re.search(
-            r'<th scope="col" title="([^"]*)">Restored by first estimate</th>', self.render_county()
-        )
+        head = re.search(r'<th scope="col" title="([^"]*)">Restored by first estimate</th>', self.render_county())
         self.assertIn("no later than five minutes after", head.group(1))
         self.assertIn("Blank under five", head.group(1))
 
@@ -374,12 +370,8 @@ class TestTheCountyCsv(CountyPageCase):
     def test_one_row_per_merged_event_with_every_id(self):
         common = {"location": "Glasnevin", "startTime": "10/08/2026 10:00"}
         at = datetime(2026, 8, 10, 11, 45, tzinfo=UTC)
-        self.observe(
-            detail("1", outageType="Restored", restoreTime="10/08/2026 11:00", **common), at
-        )
-        self.observe(
-            detail("2", outageType="Restored", restoreTime="10/08/2026 11:30", **common), at
-        )
+        self.observe(detail("1", outageType="Restored", restoreTime="10/08/2026 11:00", **common), at)
+        self.observe(detail("2", outageType="Restored", restoreTime="10/08/2026 11:30", **common), at)
         self.observe(
             detail("3", location="Marino", startTime="12/08/2026 09:00"),
             datetime(2026, 8, 12, 9, tzinfo=UTC),

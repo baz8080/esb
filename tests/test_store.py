@@ -19,9 +19,7 @@ class StoreTestCase(unittest.TestCase):
         self._tmp.cleanup()
 
     def row(self, outage_id):
-        return self.store.conn.execute(
-            "SELECT * FROM outage WHERE outage_id = ?", (outage_id,)
-        ).fetchone()
+        return self.store.conn.execute("SELECT * FROM outage WHERE outage_id = ?", (outage_id,)).fetchone()
 
     def changes(self, outage_id=None):
         if outage_id:

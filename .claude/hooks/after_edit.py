@@ -14,9 +14,7 @@ REPO = Path(__file__).resolve().parents[2]
 
 def format_file(path):
     if shutil.which("uv"):
-        subprocess.run(
-            ["uv", "run", "-q", "--group", "dev", "ruff", "format", "-q", path], cwd=REPO
-        )
+        subprocess.run(["uv", "run", "-q", "--group", "dev", "ruff", "format", "-q", path], cwd=REPO)
     elif shutil.which("ruff"):
         subprocess.run(["ruff", "format", "-q", path], cwd=REPO)
 

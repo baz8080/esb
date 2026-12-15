@@ -48,9 +48,7 @@ class PollTestCase(unittest.TestCase):
         self._tmp.cleanup()
 
     def poll(self, client):
-        code, self.out, self.err = quietly(
-            run_poll, self.data_dir, client=client, delay_ms=0, lock_wait_s=0
-        )
+        code, self.out, self.err = quietly(run_poll, self.data_dir, client=client, delay_ms=0, lock_wait_s=0)
         return code
 
     def store(self):
@@ -90,9 +88,7 @@ class TestHappyPath(PollTestCase):
             obs = list(store.iter_raw("observations"))
         start, end = runs
         self.assertEqual(start["list_body"], make_list(detail("fault"), detail("restored")))
-        self.assertEqual(
-            (end["event"], end["run_id"], end["status"]), ("end", start["run_id"], "ok")
-        )
+        self.assertEqual((end["event"], end["run_id"], end["status"]), ("end", start["run_id"], "ok"))
         self.assertEqual(len(obs), 2)
 
 
@@ -161,9 +157,7 @@ class TestFailurePaths(PollTestCase):
     def synthetic_outages(self, count, failing=0):
         """`count` distinct live outages, the first `failing` of which error out."""
         template = detail("fault")
-        bodies = [
-            dict(template, outageId=str(9000000 + i), location=f"Place {i}") for i in range(count)
-        ]
+        bodies = [dict(template, outageId=str(9000000 + i), location=f"Place {i}") for i in range(count)]
         return FakeClient(
             list_body=make_list(*bodies),
             details={body["outageId"]: body for body in bodies},
@@ -219,9 +213,7 @@ class TestUnwritableDataDir(PollTestCase):
         os.chmod(target, 0o500)
         try:
             client = self.client_with("fault")
-            self.assertEqual(
-                quietly(run_poll, target, client=client, delay_ms=0)[0], alert.EXIT_STORAGE
-            )
+            self.assertEqual(quietly(run_poll, target, client=client, delay_ms=0)[0], alert.EXIT_STORAGE)
             # Fails before touching the network: nothing to report on.
             self.assertEqual(client.list_calls, 0)
         finally:
@@ -404,9 +396,7 @@ def storm_client(bodies, budget):
                 os.kill(os.getpid(), signal.SIGTERM)
             return super().get_outage_detail(outage_id)
 
-    return StormClient(
-        list_body=make_list(*bodies), details={body["outageId"]: body for body in bodies}
-    )
+    return StormClient(list_body=make_list(*bodies), details={body["outageId"]: body for body in bodies})
 
 
 class TestStorm(PollTestCase):
@@ -423,15 +413,11 @@ class TestStorm(PollTestCase):
             store.apply_list("2026-09-06T10:00:00Z", make_list(*listed)["outageMessage"])
             for body in fetched:
                 store.apply_detail("2026-09-06T10:00:01Z", normalize_detail(body))
-            return store.ids_needing_detail(
-                [body["outageId"] for body in listed], now="2026-09-06T10:30:00Z"
-            )
+            return store.ids_needing_detail([body["outageId"] for body in listed], now="2026-09-06T10:30:00Z")
 
     def test_never_fetched_outages_go_before_rechecks(self):
         first, second = storm(2)
-        self.assertEqual(
-            self.ranked([first, second], fetched=[first]), [second["outageId"], first["outageId"]]
-        )
+        self.assertEqual(self.ranked([first, second], fetched=[first]), [second["outageId"], first["outageId"]])
 
     def test_the_purge_clock_outranks_a_live_outage_never_seen(self):
         """ESB purges a few hours after restoration and not before: a live
@@ -442,9 +428,7 @@ class TestStorm(PollTestCase):
         self.ranked([flipped], fetched=[flipped])
         flipped_now = dict(flipped, outageType="Restored")
         order = self.ranked([live_new, restored_new, flipped_now])
-        self.assertEqual(
-            order, [restored_new["outageId"], flipped["outageId"], live_new["outageId"]]
-        )
+        self.assertEqual(order, [restored_new["outageId"], flipped["outageId"], live_new["outageId"]])
 
     def test_a_run_cut_short_records_itself_and_the_next_run_carries_on(self):
         bodies = storm(self.LISTED)
@@ -459,14 +443,9 @@ class TestStorm(PollTestCase):
         self.assertEqual(len(set().union(*fetched)), self.LISTED)
         with self.store() as store:
             statuses = [
-                r["status"]
-                for r in store.conn.execute(
-                    "SELECT status FROM run ORDER BY started_at_utc, run_id"
-                )
+                r["status"] for r in store.conn.execute("SELECT status FROM run ORDER BY started_at_utc, run_id")
             ]
-            have = store.conn.execute(
-                "SELECT COUNT(*) FROM outage WHERE has_detail = 1"
-            ).fetchone()[0]
+            have = store.conn.execute("SELECT COUNT(*) FROM outage WHERE has_detail = 1").fetchone()[0]
         # every run still had re-checks queued behind the new ones when the
         # stop landed, and every outage was captured by the third
         self.assertEqual(statuses, ["cut_short"] * 3)
@@ -487,9 +466,7 @@ class TestStorm(PollTestCase):
         clock is what normally ends a storm run. A budget of nothing still
         fetches once, so progress is never zero."""
         bodies = storm(6)
-        client = FakeClient(
-            list_body=make_list(*bodies), details={body["outageId"]: body for body in bodies}
-        )
+        client = FakeClient(list_body=make_list(*bodies), details={body["outageId"]: body for body in bodies})
         self.assertEqual(
             quietly(run_poll, self.data_dir, client=client, delay_ms=0, budget_s=0)[0],
             alert.EXIT_OK,
@@ -510,17 +487,11 @@ class TestStorm(PollTestCase):
         class Peeking(FakeClient):
             def get_outage_detail(inner, outage_id):
                 other = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-                seen.append(
-                    other.execute("SELECT COUNT(*) FROM outage WHERE has_detail = 1").fetchone()[0]
-                )
+                seen.append(other.execute("SELECT COUNT(*) FROM outage WHERE has_detail = 1").fetchone()[0])
                 other.close()
                 return super().get_outage_detail(outage_id)
 
-        self.poll(
-            Peeking(
-                list_body=make_list(*bodies), details={body["outageId"]: body for body in bodies}
-            )
-        )
+        self.poll(Peeking(list_body=make_list(*bodies), details={body["outageId"]: body for body in bodies}))
         self.assertEqual(seen, list(range(6)))
 
     def test_the_handler_is_gone_after_the_run(self):
@@ -689,9 +660,7 @@ class TestHeartbeat(PollTestCase):
 
     def test_a_key_rejected_mid_run_does_not_ping(self):
         dying = detail("fault")["outageId"]
-        client = FakeClient(
-            list_body=make_list(detail("fault")), detail_errors={dying: AuthError("401")}
-        )
+        client = FakeClient(list_body=make_list(detail("fault")), detail_errors={dying: AuthError("401")})
         self.assertEqual(self.poll(client), alert.EXIT_AUTH)
         self.assertEqual(self.paths(), [])
 
@@ -797,9 +766,7 @@ class TestTestAlert(PollTestCase):
         self.assertEqual(len(self.requests), 1)
 
     def test_a_heartbeat_that_cannot_be_reached_is_a_failure(self):
-        code, err = self.run_it(
-            ESB_ALERT_WEBHOOK=self.url, ESB_HEARTBEAT_URL="http://127.0.0.1:9/dead"
-        )
+        code, err = self.run_it(ESB_ALERT_WEBHOOK=self.url, ESB_HEARTBEAT_URL="http://127.0.0.1:9/dead")
         self.assertEqual(code, 1)
         self.assertIn("heartbeat delivery FAILED", err)
 
@@ -822,9 +789,7 @@ class TestCheck(unittest.TestCase):
         self.assertEqual(self.check(FakeClient(list_error=AuthError("401"))), alert.EXIT_AUTH)
 
     def test_unreachable(self):
-        self.assertEqual(
-            self.check(FakeClient(list_error=ApiError("418 teapot"))), alert.EXIT_UNREACHABLE
-        )
+        self.assertEqual(self.check(FakeClient(list_error=ApiError("418 teapot"))), alert.EXIT_UNREACHABLE)
 
     def test_drift(self):
         self.assertEqual(self.check(FakeClient(list_body={"nope": []})), alert.EXIT_SCHEMA_DRIFT)

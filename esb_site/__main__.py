@@ -21,12 +21,8 @@ def parse_now(value):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        prog="esb_site", description="Build the static ESB outage status site."
-    )
-    parser.add_argument(
-        "--data-dir", default=DEFAULT_DATA_DIR, help="collector storage root (env: ESB_DATA_DIR)"
-    )
+    parser = argparse.ArgumentParser(prog="esb_site", description="Build the static ESB outage status site.")
+    parser.add_argument("--data-dir", default=DEFAULT_DATA_DIR, help="collector storage root (env: ESB_DATA_DIR)")
     parser.add_argument("--out", default=DEFAULT_OUT, help=f"output directory ({DEFAULT_OUT})")
     parser.add_argument(
         "--now",
@@ -38,8 +34,7 @@ def main(argv=None) -> int:
     db_path = Path(args.data_dir) / "esb.db"
     if not db_path.exists():
         print(
-            f"no database at {db_path}\n"
-            f"run: python -m esb_outages --data-dir {args.data_dir} rebuild",
+            f"no database at {db_path}\nrun: python -m esb_outages --data-dir {args.data_dir} rebuild",
             file=sys.stderr,
         )
         return 1
@@ -64,13 +59,11 @@ def main(argv=None) -> int:
     print(f"  data covers up to {until:%Y-%m-%d %H:%M}Z ({lag.total_seconds() / 3600:.1f}h behind)")
     if lag > render.STALE_AFTER:
         print(
-            "  WARNING: the collected data is stale; days past the horizon "
-            "are published as no-data",
+            "  WARNING: the collected data is stale; days past the horizon are published as no-data",
             file=sys.stderr,
         )
     print(
-        f"  national unplanned rate {national:.1f} CML/yr"
-        f"  (ESB published {model.ESB_NATIONAL_MINUTES_LOST} for 2024)"
+        f"  national unplanned rate {national:.1f} CML/yr  (ESB published {model.ESB_NATIONAL_MINUTES_LOST} for 2024)"
     )
     total, report = render.size_report(args.out)
     print(report)

@@ -219,9 +219,7 @@ def _run_status(partial, drift, left):
     return status, code
 
 
-def _fetch_list(
-    store: Store, client: EsbClient, run_id: str, started_at: str
-) -> tuple[dict | None, int | None]:
+def _fetch_list(store: Store, client: EsbClient, run_id: str, started_at: str) -> tuple[dict | None, int | None]:
     """The list body and None, or None and the exit code of a run that ended at the list."""
     try:
         return client.get_outage_list(), None
@@ -355,9 +353,7 @@ def _collect(store: Store, client: EsbClient, delay_ms: int, stop: list, deadlin
     skipped = len(listed_ids) - len(todo)
 
     # --- details ----------------------------------------------------------
-    tally = _fetch_details(
-        store, client, run_id, todo, drift, delay_ms=delay_ms, stop=stop, deadline=deadline
-    )
+    tally = _fetch_details(store, client, run_id, todo, drift, delay_ms=delay_ms, stop=stop, deadline=deadline)
     run = _Run(run_id, started_at, len(listed_ids), skipped, len(todo))
     return _record_outcome(store, client, run, tally, drift)
 
@@ -379,9 +375,7 @@ def _record_rejected_key(store: Store, client: EsbClient, run: _Run, tally: _Det
     return alert.fail(alert.auth_banner(client.masked_key, str(tally.auth_error)), alert.EXIT_AUTH)
 
 
-def _record_outcome(
-    store: Store, client: EsbClient, run: _Run, tally: _DetailTally, drift: list[str]
-) -> int:
+def _record_outcome(store: Store, client: EsbClient, run: _Run, tally: _DetailTally, drift: list[str]) -> int:
     """Record how the run went, print its summary and return its exit code."""
     if tally.auth_error is not None:
         return _record_rejected_key(store, client, run, tally)
@@ -390,11 +384,7 @@ def _record_outcome(
     attempted = tally.begun - purged
     failed = len(errors)
     left = run.n_todo - tally.begun
-    partial = (
-        attempted > 0
-        and failed >= PARTIAL_FAILURE_MIN
-        and failed / attempted > PARTIAL_FAILURE_THRESHOLD
-    )
+    partial = attempted > 0 and failed >= PARTIAL_FAILURE_MIN and failed / attempted > PARTIAL_FAILURE_THRESHOLD
 
     status, code = _run_status(partial, drift, left)
 
