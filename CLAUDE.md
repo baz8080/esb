@@ -142,7 +142,7 @@ Every one of these has already cost someone an hour:
 | A search hit is an entry point, so it is a real link: an area hit goes to `a/<county>/<area>.html`, a county hit carries `c/<county>.html` in its `href` but keeps the click in the app. ESB location strings and "Around …" EDs reach no area and say "· county". The app area view was reconsidered for convergence with uisce and still declined — both sites converge on the page | `notes/area-pages.md` § Search reaches them |
 | The pin is where the fault is, not who is off — area pages say "pinned near", carry the attribution disclaimer, and list the 5 nearest paged areas (pop-weighted centroids, crossing county lines) instead of pretending the attribution is exact | `notes/area-pages.md` § The pin is where the fault is |
 | The fourteen towns named for their county are in `search.js` as `[name, slug]` when paged and render one row under the county's as `Sligo` + `town`; a bare county name (ESB's own string for a fault out in an ED) still stays out. The dedup that hid them was fixed upstream in statusui and the pin moved in the same PR | `notes/area-pages.md` § The county-named towns reach the box (2026-09-03) |
-| Ruff's line length (120) and rule set are the house's, in `.house/ruff.toml`; `pyproject.toml` only extends it. Change them in baz8080-house-style, not here | `.house/style/python.md` |
+| Ruff's settings are the house's; `pyproject.toml` only extends them | `.house/ruff.toml` |
 
 Decisions go in `notes/`, dated, with the rejected alternatives and their
 numbers. Add a row here when one closes something off — this file carries
@@ -155,8 +155,7 @@ The shared rules (naming, comments, punctuation, how a change lands) are in
 The data-shape traps above are what a comment worth keeping looks like here.
 
 As of 2026-08-29 this repo carries 199 em dashes and 21 en dashes across 11
-files, most of them in settled notes; fix them only on lines you are already
-editing.
+files, most of them in settled notes.
 
 ## Before changing anything the site publishes
 

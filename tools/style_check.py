@@ -226,7 +226,7 @@ def main(argv=None):
             print(f"{path}:{number}: {message}")
             total += 1
     if total:
-        print(f"style_check: {total} finding(s) on changed lines; see docs/code-style.md")
+        print(f"style_check: {total} finding(s) on changed lines; see .house/style/ and docs/code-style.md")
     return 1 if total else 0
 
 
