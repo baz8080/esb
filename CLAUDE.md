@@ -149,39 +149,13 @@ pointers only, never the rationale, or it becomes the thing it exists to fix.
 
 ## Style
 
-The naming, function-size and helper rules, and what enforces them, are in
-`docs/code-style.md`.
+The shared rules (naming, comments, punctuation, how a change lands) are in
+`.house/`, imported above. This repo's additions are in `docs/code-style.md`.
+The data-shape traps above are what a comment worth keeping looks like here.
 
-## Comments
-
-**Comment sparingly.** Say **why**, not what - never a paraphrase of the line
-below, a heading for an obviously-named block, or an explanation of a standard
-flag. Do not restate a settled decision at each site that follows it: state it
-once, in `notes/` or the PR, and let the code stand.
-
-A comment earns its place only when it records something the reader cannot see:
-an external system's behaviour, a measurement, a dependency nothing else
-records, a reason the obvious approach was rejected, or a trap that would
-otherwise be refactored away. The data-shape traps above are what that looks
-like in code.
-
-One line where one will do. If the reasoning needs a paragraph it belongs in the
-commit message, the PR, or `notes/`, not above the line. No docstring on a test
-whose name already says what it asserts, and none on a function whose name and
-signature already say it.
-
-## Punctuation
-
-**No em dashes.** Not in the site's prose, the code comments, `notes/`, commit
-messages, PR bodies, issue bodies or the replies in a session. The house dash is
-a spaced hyphen - like this one. Where a sentence reads better without one,
-write it out: "which is", "because", a colon, or two sentences. En dashes go the
-same way outside a numeric range.
-
-This binds new prose. It is not a licence for a bulk rewrite: as of 2026-08-29
-this repo carries 199 em dashes and 21 en dashes across 11 files, most of them
-in settled notes, and re-punctuating those is a large diff over text nobody is
-reading again. Fix them on lines you are already editing.
+As of 2026-08-29 this repo carries 199 em dashes and 21 en dashes across 11
+files, most of them in settled notes; fix them only on lines you are already
+editing.
 
 ## Before changing anything the site publishes
 
