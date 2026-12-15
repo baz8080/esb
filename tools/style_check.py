@@ -1,7 +1,7 @@
 """Refuse house-style breaks on the lines a branch adds or changes.
 
 Checks one-letter names, comments that name a person and a date, and em
-dashes. Old lines are left alone: docs/code-style.md says why. Exit 0 when
+dashes. Old lines are left alone: .house/style/general.md says why. Exit 0 when
 clean, 1 on findings, 2 when it could not look.
 
     python3 tools/style_check.py              # against the newer of main, origin/main
