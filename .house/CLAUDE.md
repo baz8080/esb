@@ -1,0 +1,15 @@
+# House rules
+
+Shared by all of Barry's main repos and the same in each, copied here from baz8080/baz8080-house-style. Don't edit
+anything under `.house/` in this repo: change it in baz8080/baz8080-house-style; a sync PR then brings it here.
+This repo's own `CLAUDE.md` and `docs/code-style.md` add to these rules; where a repo page changes
+one, it names the rule and gives the reason.
+
+This repo is written in: python, javascript, html-css. Its changed-lines style check is `python3 tools/style_check.py`.
+
+@style/general.md
+@style/writing.md
+@style/python.md
+@style/javascript.md
+@style/html-css.md
+@workflow/pull-requests.md

@@ -257,11 +257,7 @@ def estimate_share(outages):
     Per outage, not per customer: an estimate is one statement about one
     outage. None under MIN_ESTIMATES, the way the grade withholds its letter.
     """
-    kept = [
-        k
-        for k in (outage.kept_estimate() for outage in outages if not outage.planned)
-        if k is not None
-    ]
+    kept = [k for k in (outage.kept_estimate() for outage in outages if not outage.planned) if k is not None]
     if len(kept) < MIN_ESTIMATES:
         return None, len(kept)
     return 100.0 * sum(kept) / len(kept), len(kept)
@@ -300,9 +296,7 @@ class SmallAreaIndex:
             # math.floor, not int: Irish longitudes are negative and int()
             # truncates towards zero, so int() here against the floor() in
             # `place` files every centroid one bin east of where it is sought.
-            self._bins[(math.floor(lat / self.BIN), math.floor(lon / self.BIN))].append(
-                (lat, lon, county, code, town)
-            )
+            self._bins[(math.floor(lat / self.BIN), math.floor(lon / self.BIN))].append((lat, lon, county, code, town))
             self.county_pop[county] += pop
             self.town_pop[code] += pop
             wlat, wlon, plat, plon, area_count = sums[code]
@@ -318,9 +312,7 @@ class SmallAreaIndex:
         self.centroids = {}
         for code, (wlat, wlon, plat, plon, area_count) in sums.items():
             pop = self.town_pop[code]
-            self.centroids[code] = (
-                (wlat / pop, wlon / pop) if pop else (plat / area_count, plon / area_count)
-            )
+            self.centroids[code] = (wlat / pop, wlon / pop) if pop else (plat / area_count, plon / area_count)
         self.counties = sorted(self.county_pop)
         national = sum(self.county_pop.values())
         # ESB publishes no per-county customer count, so customers are
@@ -356,9 +348,7 @@ class SmallAreaIndex:
                 for lon_step in range(-ring, ring + 1):
                     if max(abs(lat_step), abs(lon_step)) != ring:
                         continue  # only the cells this ring adds
-                    for slat, slon, county, code, town in self._bins.get(
-                        (lat_bin + lat_step, lon_bin + lon_step), ()
-                    ):
+                    for slat, slon, county, code, town in self._bins.get((lat_bin + lat_step, lon_bin + lon_step), ()):
                         distance = km(lat, lon, slat, slon)
                         if distance < best_d:
                             best, best_d = (county, code, town), distance
@@ -567,22 +557,12 @@ def _merge_group(members):
     # the same customer once per record. The envelope decays as sections return,
     # which is the shape the underlying restoration actually has.
     bounds = sorted(
-        {
-            bound
-            for outage in members
-            for seg_start, seg_end, _ in outage.segments
-            for bound in (seg_start, seg_end)
-        }
+        {bound for outage in members for seg_start, seg_end, _ in outage.segments for bound in (seg_start, seg_end)}
     )
     segments = []
     for seg_start, seg_end in zip(bounds, bounds[1:], strict=False):
         customers = max(
-            (
-                c
-                for outage in members
-                for (s, e, c) in outage.segments
-                if s <= seg_start and e >= seg_end
-            ),
+            (c for outage in members for (s, e, c) in outage.segments if s <= seg_start and e >= seg_end),
             default=0,
         )
         if not customers:
@@ -828,9 +808,7 @@ def observed_until(conn):
     "no outages" publishes a clean bill of health for days nobody watched.
     Falls back to the last sighting, and then to None for a caller to resolve.
     """
-    row = conn.execute(
-        "SELECT MAX(started_at_utc) AS t FROM run WHERE n_listed IS NOT NULL"
-    ).fetchone()
+    row = conn.execute("SELECT MAX(started_at_utc) AS t FROM run WHERE n_listed IS NOT NULL").fetchone()
     if row and row["t"]:
         return parse_utc(row["t"])
     row = conn.execute("SELECT MAX(last_seen_utc) AS t FROM outage").fetchone()
@@ -898,9 +876,7 @@ def _customer_segments(updates, start, end, row):
     # uncut bounds kept those, inverted, and the peak in load_outages maxes
     # over them: the peak is the highest count reported while the
     # outage was live, not the highest ever attached to its id.
-    segments = [
-        (max(s, start), min(e, end), n) for s, e, n in segments if min(e, end) > max(s, start)
-    ]
+    segments = [(max(s, start), min(e, end), n) for s, e, n in segments if min(e, end) > max(s, start)]
     return segments
 
 
@@ -1073,9 +1049,7 @@ def _day_cells(ym, now, until, customers, per_day_fault, per_day_planned):
             # colouring it would publish an all-clear nobody checked.
             cells.append(DAY_NO_DATA)
         else:
-            cells.append(
-                day_bucket(per_day_fault.get(day, 0.0) / customers, day in per_day_planned)
-            )
+            cells.append(day_bucket(per_day_fault.get(day, 0.0) / customers, day in per_day_planned))
     return cells
 
 
@@ -1180,19 +1154,13 @@ def reason_label(reason):
 
 def storm_days(outages):
     counts = Counter(
-        local(outage.start).date().isoformat()
-        for outage in outages
-        if outage.start and not outage.planned
+        local(outage.start).date().isoformat() for outage in outages if outage.start and not outage.planned
     )
     return sorted(d for d, n in counts.items() if n >= STORM_FAULTS)
 
 
 def off_storm_days(outages, storms):
-    return [
-        outage
-        for outage in outages
-        if not (outage.start and local(outage.start).date().isoformat() in storms)
-    ]
+    return [outage for outage in outages if not (outage.start and local(outage.start).date().isoformat() in storms)]
 
 
 def national_ci(outages, until):
@@ -1203,11 +1171,7 @@ def national_ci(outages, until):
     """
     lo, hi = COLLECTION_START, until
     years = max((hi - lo).total_seconds(), 1.0) / (365 * 86400)
-    started = sum(
-        outage.customers
-        for outage in outages
-        if not outage.planned and outage.start and outage.start >= lo
-    )
+    started = sum(outage.customers for outage in outages if not outage.planned and outage.start and outage.start >= lo)
     return started / NATIONAL_CUSTOMERS / years
 
 

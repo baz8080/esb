@@ -48,9 +48,7 @@ def cmd_stats(args) -> int:
         print(f"runs cut short  : {stats['cut_short']}")
     if stats["recent_runs"]:
         print("\nrecent runs:")
-        print(
-            f"  {'started':<21}{'status':<9}{'listed':>7}{'fetched':>9}{'cached':>8}{'errors':>8}"
-        )
+        print(f"  {'started':<21}{'status':<9}{'listed':>7}{'fetched':>9}{'cached':>8}{'errors':>8}")
         for run in stats["recent_runs"]:
             print(
                 f"  {run['started_at_utc']:<21}{run['status'] or '':<9}"
@@ -105,8 +103,7 @@ def cmd_test_alert(args) -> int:
 def _lock_held() -> int:
     # Both delete files a poll writes to: esb.db and its journal, or the log.
     print(
-        "the lock is held (by a poll, the backup, or esb rebuild or compact);"
-        " try again when it has finished",
+        "the lock is held (by a poll, the backup, or esb rebuild or compact); try again when it has finished",
         file=sys.stderr,
     )
     return 1
@@ -136,13 +133,9 @@ def cmd_compact(args) -> int:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        prog="esb_outages", description="Collect ESB Networks outage data."
-    )
+    parser = argparse.ArgumentParser(prog="esb_outages", description="Collect ESB Networks outage data.")
     parser.add_argument("--version", action="version", version=__version__)
-    parser.add_argument(
-        "--data-dir", default=DEFAULT_DATA_DIR, help="storage root (env: ESB_DATA_DIR)"
-    )
+    parser.add_argument("--data-dir", default=DEFAULT_DATA_DIR, help="storage root (env: ESB_DATA_DIR)")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_poll = sub.add_parser("poll", help="run one collection pass (the scheduled command)")
@@ -150,15 +143,10 @@ def main(argv=None) -> int:
         "--delay-ms",
         type=milliseconds,
         default=None,
-        help=(
-            "pause between detail requests, 0 or more "
-            f"(env: ESB_POLL_DELAY_MS, default {DEFAULT_DELAY_MS})"
-        ),
+        help=(f"pause between detail requests, 0 or more (env: ESB_POLL_DELAY_MS, default {DEFAULT_DELAY_MS})"),
     )
     sub.add_parser("check", help="verify the API key and connectivity; writes nothing")
-    sub.add_parser(
-        "test-alert", help="send a test alert through ESB_ALERT_WEBHOOK and ESB_HEARTBEAT_URL"
-    )
+    sub.add_parser("test-alert", help="send a test alert through ESB_ALERT_WEBHOOK and ESB_HEARTBEAT_URL")
     sub.add_parser("rebuild", help="rebuild the database from the raw JSONL logs")
     sub.add_parser("stats", help="summarise what has been collected")
     sub.add_parser("compact", help="gzip raw logs from previous months")

@@ -63,11 +63,7 @@ class TestBeforeCollection(SiteModelCase):
         self.assertEqual(outages[0].chain, ())
         self.assertEqual([c for c, _ in render.area_index(outages, index)], ["Dublin"])
         self.assertEqual(
-            [
-                len(events)
-                for _, areas in render.area_index(outages, index)
-                for _, _, _, events in areas
-            ],
+            [len(events) for _, areas in render.area_index(outages, index) for _, _, _, events in areas],
             [1],
         )
 
@@ -98,9 +94,7 @@ class TestWhichAreasGetOne(unittest.TestCase):
         self.assertEqual(sum(1 for c in codes if model.area_has_page(c)), 904)
         self.assertEqual(sum(1 for c in codes if c.startswith("ed:")), 2808)
         # every ED is "Around somewhere", which is why none of them is a page
-        self.assertTrue(
-            all(n.startswith("Around ") for c, (n, _) in codes.items() if c.startswith("ed:"))
-        )
+        self.assertTrue(all(n.startswith("Around ") for c, (n, _) in codes.items() if c.startswith("ed:")))
 
     def test_the_path_is_unique_over_every_area_in_the_file(self):
         """A code is not a filename, so the path is keyed on county and name;
@@ -109,11 +103,7 @@ class TestWhichAreasGetOne(unittest.TestCase):
         with open(SA_TOWNS_PATH, newline="", encoding="utf-8") as towns_file:
             for row in csv.DictReader(towns_file):
                 codes.setdefault(row["town_code"], (row["town_name"], row["town_county"]))
-        paths = [
-            render.area_path(county, name)
-            for code, (name, county) in codes.items()
-            if model.area_has_page(code)
-        ]
+        paths = [render.area_path(county, name) for code, (name, county) in codes.items() if model.area_has_page(code)]
         self.assertEqual(len(set(paths)), 904)
         self.assertTrue(all(p.startswith("a/") and p.endswith(".html") for p in paths))
 
@@ -315,18 +305,14 @@ class TestThePage(AreaSiteCase):
         """Cut by pixel width, what survives is the front - so the counts and
         the window come first and the inventory claim last, the county pages'
         rule. "Every one of them" is true only while the list is uncapped."""
-        desc = re.search(
-            r'name="description" content="([^"]*)"', self.page("a/dublin/skerries.html")
-        ).group(1)
+        desc = re.search(r'name="description" content="([^"]*)"', self.page("a/dublin/skerries.html")).group(1)
         head = desc.split(". ")[0]
         self.assertIn("pinned nearby since 31 July 2026", head)
         self.assertIn("Every one of them", desc)
         self.assertNotIn("Every one", head)
 
     def test_one_fault_is_not_one_faults(self):
-        desc = re.search(
-            r'name="description" content="([^"]*)"', self.page("a/dublin/skerries.html")
-        ).group(1)
+        desc = re.search(r'name="description" content="([^"]*)"', self.page("a/dublin/skerries.html")).group(1)
         self.assertIn("1 fault and 0 planned power cuts", desc)
 
 
@@ -380,9 +366,7 @@ class TestTheRestOfTheSite(AreaSiteCase):
     def test_a_name_cannot_end_the_inline_script_early(self):
         script = render._inline_data({"counties": ["a</script><!--b"]})
         self.assertNotIn("<", script)
-        self.assertEqual(
-            json.loads(script.split(" = ", 1)[1].rstrip(";")), {"counties": ["a</script><!--b"]}
-        )
+        self.assertEqual(json.loads(script.split(" = ", 1)[1].rstrip(";")), {"counties": ["a</script><!--b"]})
 
     def test_the_app_footer_links_the_directory(self):
         self.assertIn('href="areas.html"', self.page("index.html"))

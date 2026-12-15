@@ -114,15 +114,9 @@ class TestRebuild(unittest.TestCase):
     def test_change_history_survives_the_round_trip(self):
         self.run_a_realistic_history()
         with Store(self.data_dir) as store:
-            fields_before = [
-                r["field"]
-                for r in store.conn.execute("SELECT field FROM outage_change ORDER BY id")
-            ]
+            fields_before = [r["field"] for r in store.conn.execute("SELECT field FROM outage_change ORDER BY id")]
             store.rebuild()
-            fields_after = [
-                r["field"]
-                for r in store.conn.execute("SELECT field FROM outage_change ORDER BY id")
-            ]
+            fields_after = [r["field"] for r in store.conn.execute("SELECT field FROM outage_change ORDER BY id")]
         self.assertIn("est_restore_time_utc", fields_before)
         self.assertEqual(fields_before, fields_after)
 
@@ -260,16 +254,14 @@ class TestRebuild(unittest.TestCase):
             before = [
                 dict(r)
                 for r in store.conn.execute(
-                    "SELECT run_id, n_listed, n_detail_fetched, n_detail_skipped"
-                    " FROM run ORDER BY started_at_utc"
+                    "SELECT run_id, n_listed, n_detail_fetched, n_detail_skipped FROM run ORDER BY started_at_utc"
                 )
             ]
             store.rebuild()
             after = [
                 dict(r)
                 for r in store.conn.execute(
-                    "SELECT run_id, n_listed, n_detail_fetched, n_detail_skipped"
-                    " FROM run ORDER BY started_at_utc"
+                    "SELECT run_id, n_listed, n_detail_fetched, n_detail_skipped FROM run ORDER BY started_at_utc"
                 )
             ]
         self.assertEqual(before, after)
@@ -317,18 +309,11 @@ class TestRebuild(unittest.TestCase):
             )
         )
         last = dict(detail("fault"), outageId="5000000")
-        self.poll(
-            FakeClient(
-                list_body=make_list(last), details={}, detail_errors={"5000000": AuthError("401")}
-            )
-        )
+        self.poll(FakeClient(list_body=make_list(last), details={}, detail_errors={"5000000": AuthError("401")}))
         self.poll(FakeClient(list_error=AuthError("401")))
 
         def runs(store):
-            return [
-                tuple(r)
-                for r in store.conn.execute("SELECT * FROM run ORDER BY started_at_utc, run_id")
-            ]
+            return [tuple(r) for r in store.conn.execute("SELECT * FROM run ORDER BY started_at_utc, run_id")]
 
         with Store(self.data_dir) as store:
             before = runs(store)
@@ -459,9 +444,7 @@ class TestRebuild(unittest.TestCase):
             )
         with Store(self.data_dir) as store:
             store.rebuild()
-            status = store.conn.execute(
-                "SELECT status FROM run WHERE run_id LIKE '2099-01-01%'"
-            ).fetchone()[0]
+            status = store.conn.execute("SELECT status FROM run WHERE run_id LIKE '2099-01-01%'").fetchone()[0]
         self.assertEqual(status, "ok")
 
     def test_a_run_whose_start_line_was_lost_keeps_its_end(self):

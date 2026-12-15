@@ -157,18 +157,14 @@ class NationalCase(unittest.TestCase):
     def test_grades_are_spread_across_the_bands(self):
         """A scale on which every county scores the same is not a scale."""
         grades = {
-            model.county_month(
-                self.outages, c, self.index.customers[c], "2026-08", self.now, self.until
-            )["grade"]
+            model.county_month(self.outages, c, self.index.customers[c], "2026-08", self.now, self.until)["grade"]
             for c in self.index.counties
         }
         self.assertGreaterEqual(len(grades - {None}), 4, f"grades seen: {sorted(grades - {None})}")
 
     def test_the_payload_row_matches_what_the_model_produces(self):
         """Guards the positional stats row the templates index into."""
-        row = render.build(self.outages, self.index, self.now, self.until)[0]["stats"]["Dublin"][
-            "2026-08"
-        ]
+        row = render.build(self.outages, self.index, self.now, self.until)[0]["stats"]["Dublin"]["2026-08"]
         cells, grade, within, minutes_lost, faults, planned, hit, over, est_kept, estimates = row
         month = model.county_month(
             self.outages,
@@ -200,9 +196,7 @@ class NationalCase(unittest.TestCase):
         customer_minutes_lost = sum(o.customer_minutes_lost(self.lo, self.hi) for o in self.calm)
         caidi = customer_minutes_lost / sum(o.customers for o in self.started)
         window = (self.hi - self.lo).total_seconds() / 60.0
-        minutes_lost = (
-            customer_minutes_lost / model.NATIONAL_CUSTOMERS * model.MINUTES_PER_YEAR / window
-        )
+        minutes_lost = customer_minutes_lost / model.NATIONAL_CUSTOMERS * model.MINUTES_PER_YEAR / window
         self.assertEqual(compare["minutes_lost"], round(minutes_lost, 1))
         self.assertEqual(compare["caidi"], round(caidi))
         self.assertEqual(compare["esb_caidi"], round(ESB_CAIDI))

@@ -1,5 +1,9 @@
 # Working in this repository
 
+<!-- house-style:begin - managed by baz8080/baz8080-house-style; change it there, not here -->
+@.house/CLAUDE.md
+<!-- house-style:end -->
+
 Two things live here: `esb_outages`, a collector that snapshots ESB Networks'
 PowerCheck API every 30 minutes, and `esb_site`, a static site generator that
 turns the result into https://baz8080.github.io/esb. **Both run on the standard
@@ -138,6 +142,7 @@ Every one of these has already cost someone an hour:
 | A search hit is an entry point, so it is a real link: an area hit goes to `a/<county>/<area>.html`, a county hit carries `c/<county>.html` in its `href` but keeps the click in the app. ESB location strings and "Around …" EDs reach no area and say "· county". The app area view was reconsidered for convergence with uisce and still declined — both sites converge on the page | `notes/area-pages.md` § Search reaches them |
 | The pin is where the fault is, not who is off — area pages say "pinned near", carry the attribution disclaimer, and list the 5 nearest paged areas (pop-weighted centroids, crossing county lines) instead of pretending the attribution is exact | `notes/area-pages.md` § The pin is where the fault is |
 | The fourteen towns named for their county are in `search.js` as `[name, slug]` when paged and render one row under the county's as `Sligo` + `town`; a bare county name (ESB's own string for a fault out in an ED) still stays out. The dedup that hid them was fixed upstream in statusui and the pin moved in the same PR | `notes/area-pages.md` § The county-named towns reach the box (2026-09-03) |
+| Ruff's settings are the house's; `pyproject.toml` only extends them | `.house/ruff.toml` |
 
 Decisions go in `notes/`, dated, with the rejected alternatives and their
 numbers. Add a row here when one closes something off — this file carries
@@ -145,39 +150,12 @@ pointers only, never the rationale, or it becomes the thing it exists to fix.
 
 ## Style
 
-The naming, function-size and helper rules, and what enforces them, are in
-`docs/code-style.md`.
+The shared rules (naming, comments, punctuation, how a change lands) are in
+`.house/`, imported above. This repo's additions are in `docs/code-style.md`.
+The data-shape traps above are what a comment worth keeping looks like here.
 
-## Comments
-
-**Comment sparingly.** Say **why**, not what - never a paraphrase of the line
-below, a heading for an obviously-named block, or an explanation of a standard
-flag. Do not restate a settled decision at each site that follows it: state it
-once, in `notes/` or the PR, and let the code stand.
-
-A comment earns its place only when it records something the reader cannot see:
-an external system's behaviour, a measurement, a dependency nothing else
-records, a reason the obvious approach was rejected, or a trap that would
-otherwise be refactored away. The data-shape traps above are what that looks
-like in code.
-
-One line where one will do. If the reasoning needs a paragraph it belongs in the
-commit message, the PR, or `notes/`, not above the line. No docstring on a test
-whose name already says what it asserts, and none on a function whose name and
-signature already say it.
-
-## Punctuation
-
-**No em dashes.** Not in the site's prose, the code comments, `notes/`, commit
-messages, PR bodies, issue bodies or the replies in a session. The house dash is
-a spaced hyphen - like this one. Where a sentence reads better without one,
-write it out: "which is", "because", a colon, or two sentences. En dashes go the
-same way outside a numeric range.
-
-This binds new prose. It is not a licence for a bulk rewrite: as of 2026-08-29
-this repo carries 199 em dashes and 21 en dashes across 11 files, most of them
-in settled notes, and re-punctuating those is a large diff over text nobody is
-reading again. Fix them on lines you are already editing.
+As of 2026-08-29 this repo carries 199 em dashes and 21 en dashes across 11
+files, most of them in settled notes.
 
 ## Before changing anything the site publishes
 

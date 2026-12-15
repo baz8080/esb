@@ -60,9 +60,7 @@ class SiteModelCase(unittest.TestCase):
 
     def poll(self, at, n_listed=0):
         """Record a run that reached the feed, which is what sets the horizon."""
-        self.store.record_run(
-            run_id=iso(at), started_at_utc=iso(at), status="ok", n_listed=n_listed
-        )
+        self.store.record_run(run_id=iso(at), started_at_utc=iso(at), status="ok", n_listed=n_listed)
 
     def load(self, now=NOW):
         self.store.conn.commit()
@@ -255,9 +253,7 @@ class TestUpdates(SiteModelCase):
     def test_customer_count_changes_are_updates(self):
         first_poll = datetime(2026, 8, 10, 10, tzinfo=UTC)
         for i, customers in enumerate((100, 80, 40)):
-            self.observe(
-                detail("1", numCustAffected=customers), first_poll + timedelta(minutes=30 * i)
-            )
+            self.observe(detail("1", numCustAffected=customers), first_poll + timedelta(minutes=30 * i))
         outages, _, _ = self.load()
         self.assertEqual([u.customers for u in outages[0].updates], [100, 80, 40])
 
@@ -265,18 +261,14 @@ class TestUpdates(SiteModelCase):
         """statusMessage has five distinct values and unstable whitespace."""
         first_poll = datetime(2026, 8, 10, 10, tzinfo=UTC)
         self.observe(detail("1", statusMessage="We apologise."), first_poll)
-        self.observe(
-            detail("1", statusMessage="We  apologise."), first_poll + timedelta(minutes=30)
-        )
+        self.observe(detail("1", statusMessage="We  apologise."), first_poll + timedelta(minutes=30))
         outages, _, _ = self.load()
         self.assertEqual(len(outages[0].updates), 1)
 
     def test_coordinate_refinement_is_not_an_update(self):
         first_poll = datetime(2026, 8, 10, 10, tzinfo=UTC)
         self.observe(detail("1"), first_poll)
-        self.observe(
-            detail("1", point={"c": "53.36861,-6.27101"}), first_poll + timedelta(minutes=30)
-        )
+        self.observe(detail("1", point={"c": "53.36861,-6.27101"}), first_poll + timedelta(minutes=30))
         outages, _, _ = self.load()
         self.assertEqual(len(outages[0].updates), 1)
 
@@ -714,9 +706,7 @@ class TestTimeline(SiteModelCase):
             self.observe(detail("1"), first_poll + timedelta(minutes=30 * i))
         outages, _, _ = self.load()
         outage = outages[0]
-        self.assertEqual(
-            len(model.timeline(outage.start, outage.end, outage.end_src, outage.segments)), 2
-        )
+        self.assertEqual(len(model.timeline(outage.start, outage.end, outage.end_src, outage.segments)), 2)
 
 
 class TestCountyMonth(SiteModelCase):
@@ -724,9 +714,7 @@ class TestCountyMonth(SiteModelCase):
         first_poll = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
         self.observe(detail("1", outageType="Planned", numCustAffected=5000), first_poll)
         outages, _, index = self.load()
-        month_stats = model.county_month(
-            outages, "Dublin", index.customers["Dublin"], "2026-08", NOW, self.until
-        )
+        month_stats = model.county_month(outages, "Dublin", index.customers["Dublin"], "2026-08", NOW, self.until)
         self.assertEqual(month_stats["planned"], 1)
         self.assertEqual(month_stats["faults"], 0)
         self.assertEqual(month_stats["minutes_lost_annualised"], 0.0)
@@ -734,9 +722,7 @@ class TestCountyMonth(SiteModelCase):
 
     def test_cells_cover_the_whole_month_and_mark_the_unobserved(self):
         outages, _, index = self.load()
-        month_stats = model.county_month(
-            outages, "Dublin", index.customers["Dublin"], "2026-08", NOW, self.until
-        )
+        month_stats = model.county_month(outages, "Dublin", index.customers["Dublin"], "2026-08", NOW, self.until)
         self.assertEqual(len(month_stats["cells"]), 31)
         # NOW is the 20th, so the 21st onward is still to come.
         self.assertEqual(set(month_stats["cells"][20:]), {str(model.DAY_FUTURE)})
@@ -746,16 +732,12 @@ class TestCountyMonth(SiteModelCase):
         # count calendar days, not the hours between the bounds.
         outages, _, index = self.load()
         for ym, days in (("2027-03", 31), ("2026-10", 31), ("2027-02", 28)):
-            month_stats = model.county_month(
-                outages, "Dublin", index.customers["Dublin"], ym, NOW, self.until
-            )
+            month_stats = model.county_month(outages, "Dublin", index.customers["Dublin"], ym, NOW, self.until)
             self.assertEqual(len(month_stats["cells"]), days, ym)
 
     def test_days_before_collection_started_are_not_days_without_outages(self):
         outages, _, index = self.load()
-        month_stats = model.county_month(
-            outages, "Dublin", index.customers["Dublin"], "2026-07", NOW, self.until
-        )
+        month_stats = model.county_month(outages, "Dublin", index.customers["Dublin"], "2026-07", NOW, self.until)
         self.assertEqual(set(month_stats["cells"][:30]), {str(model.DAY_NO_DATA)})
 
     def test_the_row_shows_the_month_and_not_the_year(self):
@@ -768,21 +750,15 @@ class TestCountyMonth(SiteModelCase):
         first_poll = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
         self.observe(detail("1", numCustAffected=50000), first_poll)
         outages, _, index = self.load()
-        month_stats = model.county_month(
-            outages, "Dublin", index.customers["Dublin"], "2026-08", NOW, self.until
-        )
+        month_stats = model.county_month(outages, "Dublin", index.customers["Dublin"], "2026-08", NOW, self.until)
         self.assertGreater(month_stats["minutes_lost_month"], 0)
-        self.assertGreater(
-            month_stats["minutes_lost_annualised"], month_stats["minutes_lost_month"]
-        )
+        self.assertGreater(month_stats["minutes_lost_annualised"], month_stats["minutes_lost_month"])
         row = render.build(outages, index, NOW, self.until)[0]["stats"]["Dublin"]
         self.assertEqual(row["2026-08"].minutes_lost, round(month_stats["minutes_lost_month"], 1))
 
     def test_a_month_too_short_to_judge_is_left_ungraded(self):
         outages, _, index = self.load()
-        month_stats = model.county_month(
-            outages, "Dublin", index.customers["Dublin"], "2026-07", NOW, self.until
-        )
+        month_stats = model.county_month(outages, "Dublin", index.customers["Dublin"], "2026-07", NOW, self.until)
         self.assertLess(month_stats["observed_days"], model.MIN_GRADED_DAYS)
         self.assertIsNone(month_stats["grade"])
 
@@ -804,9 +780,7 @@ class TestPlacementGrid(unittest.TestCase):
         """
         index = model.SmallAreaIndex.load()
         rows = [
-            (lat, lon, county, code, town)
-            for cell in index._bins.values()
-            for (lat, lon, county, code, town) in cell
+            (lat, lon, county, code, town) for cell in index._bins.values() for (lat, lon, county, code, town) in cell
         ]
 
         def nearest(lat, lon):
@@ -856,9 +830,7 @@ class TestCollectionHorizon(SiteModelCase):
         self.observe(detail("1"), datetime(2026, 8, 10, 9, tzinfo=UTC))
         self.poll(datetime(2026, 8, 12, 6, tzinfo=UTC), n_listed=1)
         outages, _, index = self.load()
-        month_stats = model.county_month(
-            outages, "Dublin", index.customers["Dublin"], "2026-08", NOW, self.until
-        )
+        month_stats = model.county_month(outages, "Dublin", index.customers["Dublin"], "2026-08", NOW, self.until)
         # Collection stopped on the 12th and NOW is 01:00 on the 20th in
         # Dublin: the 13th to the 20th are unwatched, and the 21st onward is
         # still to come.
@@ -870,9 +842,7 @@ class TestCollectionHorizon(SiteModelCase):
         self.observe(detail("1"), datetime(2026, 8, 10, 9, tzinfo=UTC))
         self.poll(datetime(2026, 8, 12, 6, tzinfo=UTC), n_listed=1)
         outages, _, index = self.load()
-        month_stats = model.county_month(
-            outages, "Dublin", index.customers["Dublin"], "2026-08", NOW, self.until
-        )
+        month_stats = model.county_month(outages, "Dublin", index.customers["Dublin"], "2026-08", NOW, self.until)
         # Dublin's August began at 23:00 UTC on 31 July: 11 days and 7 hours
         self.assertAlmostEqual(month_stats["observed_days"], 11 + 7 / 24, places=4)
 
@@ -881,9 +851,7 @@ class TestOngoingOutages(SiteModelCase):
     """An outage still out has no restoration to judge it on."""
 
     def judged(self, outages, index):
-        return model.county_month(
-            outages, "Dublin", index.customers["Dublin"], "2026-08", NOW, self.until
-        )
+        return model.county_month(outages, "Dublin", index.customers["Dublin"], "2026-08", NOW, self.until)
 
     def test_an_outage_still_listed_at_the_last_poll_is_not_judged(self):
         # Out for 30 minutes and still going when collection stopped. Scoring
@@ -1021,9 +989,7 @@ class TestShardMonths(SiteModelCase):
         self.assertEqual(len(by_month["2026-09"]), 1)
 
         for ym in months:
-            counted = model.county_month(
-                outages, "Dublin", index.customers["Dublin"], ym, NOW, self.until
-            )["faults"]
+            counted = model.county_month(outages, "Dublin", index.customers["Dublin"], ym, NOW, self.until)["faults"]
             self.assertEqual(counted, len(by_month[ym]), ym)
 
     def test_a_month_the_outage_never_touches_does_not_list_it(self):
@@ -1274,9 +1240,7 @@ class TestKeptEstimate(SiteModelCase):
         # Named 18:00, brought forward to 15:00, back at 16:00: the first held.
         first_poll = datetime(2026, 8, 10, 9, 30, tzinfo=UTC)
         self.observe(detail("1", estRestoreTime="10/08/2026 18:00"), first_poll)
-        self.observe(
-            detail("1", estRestoreTime="10/08/2026 15:00"), first_poll + timedelta(hours=1)
-        )
+        self.observe(detail("1", estRestoreTime="10/08/2026 15:00"), first_poll + timedelta(hours=1))
         self.observe(
             detail(
                 "1",
@@ -1295,9 +1259,7 @@ class TestKeptEstimate(SiteModelCase):
         # A hand-run poll ten minutes later: one update, two estimates.
         first_poll = datetime(2026, 8, 10, 9, 30, tzinfo=UTC)
         self.observe(detail("1", estRestoreTime="10/08/2026 18:00"), first_poll)
-        self.observe(
-            detail("1", estRestoreTime="10/08/2026 15:00"), first_poll + timedelta(minutes=10)
-        )
+        self.observe(detail("1", estRestoreTime="10/08/2026 15:00"), first_poll + timedelta(minutes=10))
         self.observe(
             detail(
                 "1",
@@ -1450,9 +1412,7 @@ class TestCaseCopy(unittest.TestCase):
         self.assertIn("off for under 30 min", html)
 
     def test_a_planned_outage_wears_its_reason_in_the_tag(self):
-        html = self.html(
-            self.record(planned=1, end_src="listed", est=None, reason="new connections")
-        )
+        html = self.html(self.record(planned=1, end_src="listed", est=None, reason="new connections"))
         self.assertIn('<span class="tag tag-p">Planned · new connections</span>', html)
 
     def test_a_planned_outage_with_no_reason_just_says_planned(self):
@@ -1470,9 +1430,7 @@ class TestCaseCopy(unittest.TestCase):
         self.assertNotIn("off for", html)
 
     def test_planned_works_read_as_a_schedule_not_a_failed_promise(self):
-        html = self.html(
-            self.record(planned=1, end="2026-08-24T15:00", end_src="estimated", est=None)
-        )
+        html = self.html(self.record(planned=1, end="2026-08-24T15:00", end_src="estimated", est=None))
         self.assertIn("scheduled until 16:00 (4 h 14 min)", html)
         self.assertNotIn("not confirmed", html)
 
@@ -1634,9 +1592,7 @@ class TestDublinDisplay(SiteModelCase):
         )
         self.poll(datetime(2026, 8, 14, 6, tzinfo=UTC))
         outages, _, index = self.load()
-        cells = model.county_month(
-            outages, "Dublin", index.customers["Dublin"], "2026-08", NOW, self.until
-        )["cells"]
+        cells = model.county_month(outages, "Dublin", index.customers["Dublin"], "2026-08", NOW, self.until)["cells"]
         self.assertEqual(cells[11], "0")
         self.assertNotEqual(cells[12], "0")
 
@@ -1666,9 +1622,7 @@ class TestDublinDisplay(SiteModelCase):
         page = (Path(model.__file__).parent / "site.html").read_text()
         self.assertIn("function noDataYet(ym) { return D.nodata.indexOf(ym) >= 0; }", page)
         # "so far" belongs to the newest listed month only, and only once data reaches it
-        self.assertIn(
-            "var partial = curMonth === D.months[D.months.length - 1] && !noDataYet(curMonth)", page
-        )
+        self.assertIn("var partial = curMonth === D.months[D.months.length - 1] && !noDataYet(curMonth)", page)
         for surface in (
             '(none ? "no data yet" :',  # national headline
             'esc(noDataYet(curMonth) ? "–" : value)',  # national and county tiles
@@ -1683,9 +1637,7 @@ class TestDublinDisplay(SiteModelCase):
         data = render.build([], model.SmallAreaIndex.load(), until, until)[0]
         self.assertEqual((data["observed_month"], data["nodata"]), ("2026-09", ["2026-10"]))
         self.assertEqual(render._month_watched("2026-10", until), "no data yet")
-        self.assertEqual(
-            render.ungraded_reason("2026-10", 0, until), "There is no data yet for October 2026"
-        )
+        self.assertEqual(render.ungraded_reason("2026-10", 0, until), "There is no data yet for October 2026")
 
     def test_the_horizon_is_shown_and_filed_in_dublin(self):
         until = datetime(2026, 8, 31, 23, 30, tzinfo=UTC)
@@ -1724,9 +1676,7 @@ class TestAMonthTheDataHasNotReached(SiteModelCase):
         self.poll(seen)
         outages, _, index = self.load(datetime(2026, 10, 1, 0, 20, tzinfo=UTC))
         now = datetime(2026, 10, 1, 0, 20, tzinfo=UTC)
-        month_stats = model.county_month(
-            outages, "Dublin", index.customers["Dublin"], "2026-10", now, self.until
-        )
+        month_stats = model.county_month(outages, "Dublin", index.customers["Dublin"], "2026-10", now, self.until)
         self.assertEqual((month_stats["faults"], month_stats["planned"]), (0, 0))
         data = render.build(outages, index, now, self.until)[0]
         national = data["national"]["2026-10"]

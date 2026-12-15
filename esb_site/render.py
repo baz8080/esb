@@ -201,9 +201,7 @@ def _county_stats(sa_index, months, by_county, now, until):
         rows = by_county.get(county, [])
         per_month = {}
         for ym in months:
-            month_stats = model.county_month(
-                rows, county, sa_index.customers[county], ym, now, until
-            )
+            month_stats = model.county_month(rows, county, sa_index.customers[county], ym, now, until)
             per_month[ym] = MonthRow(
                 month_stats["cells"],
                 month_stats["grade"],
@@ -226,21 +224,13 @@ def _national_stats(months, until, outages):
     national = {}
     for ym in months:
         lo, hi = model.observed_window(ym, until)
-        live = [
-            outage
-            for outage in outages
-            if outage.start and outage.end and model.overlaps(outage, lo, hi)
-        ]
+        live = [outage for outage in outages if outage.start and outage.end and model.overlaps(outage, lo, hi)]
         faults = [outage for outage in live if not outage.planned]
         # Same gate as county_month: an outage still out has no restoration to
         # judge, and its elapsed time would score as a fast one.
         judged = [outage for outage in faults if lo <= outage.start < hi and not outage.ongoing]
         seen = sum(outage.customers for outage in judged)
-        within = sum(
-            outage.customers
-            for outage in judged
-            if outage.minutes / 60.0 <= model.CHARTER_TARGET_HOURS
-        )
+        within = sum(outage.customers for outage in judged if outage.minutes / 60.0 <= model.CHARTER_TARGET_HOURS)
         est_kept, estimates = model.estimate_share(judged)
         national[ym] = NationalMonth(
             round(model.national_minutes_lost(outages, until, ym, annualised=False), 1),
@@ -282,9 +272,7 @@ def _search_index(outages):
     def entries(county, names):
         county_pages = paged.get(county, {})
         return [
-            [n, county_pages[n]] if n in county_pages else n
-            for n in sorted(names)
-            if n != county or n in county_pages
+            [n, county_pages[n]] if n in county_pages else n for n in sorted(names) if n != county or n in county_pages
         ]
 
     search = {c: entries(c, names) for c, names in sorted(search.items())}
@@ -378,15 +366,12 @@ def case_record(outage):
         list(outage.chain),
         [
             CaseUpdate(kind, _short(when), customers)
-            for kind, when, customers in model.timeline(
-                outage.start, outage.end, outage.end_src, outage.segments
-            )
+            for kind, when, customers in model.timeline(outage.start, outage.end, outage.end_src, outage.segments)
         ],
         # Shipped only where the row shows it: beside a confirmed restore it
         # differs from, or on an outage still out.
         _short(outage.est)
-        if outage.est
-        and (outage.ongoing or (outage.end_src == "restored" and outage.est != outage.end))
+        if outage.est and (outage.ongoing or (outage.end_src == "restored" and outage.est != outage.end))
         else None,
         # Still listed at the last poll, so the end above is the horizon
         # rather than an ending.
@@ -474,9 +459,7 @@ def _ongoing_bits(record, horizon):
     if planned:
         if not est:
             return ["still listed when last checked", "no end time published"]
-        hours = (
-            datetime.fromisoformat(est) - datetime.fromisoformat(start)
-        ).total_seconds() / 3600.0
+        hours = (datetime.fromisoformat(est) - datetime.fromisoformat(start)).total_seconds() / 3600.0
         return [
             f"scheduled until {_when_at(est, start)} ({_span_hm(hours)})",
             "still listed when last checked",
@@ -497,9 +480,7 @@ def _case_html(record, horizon):
         began = _local(record.start)
         bits.append(f"began {_fmt_day(began)}, {began[11:16]}")
     if record.start and record.end:
-        hours = (
-            datetime.fromisoformat(record.end) - datetime.fromisoformat(record.start)
-        ).total_seconds() / 3600.0
+        hours = (datetime.fromisoformat(record.end) - datetime.fromisoformat(record.start)).total_seconds() / 3600.0
         bits.extend(_end_bits(record, hours, horizon))
     # in the chip rather than trailing the timings: it is the row's most human
     # fact and it was in its least-read position
@@ -525,10 +506,7 @@ def _chain_html(chain):
     if not chain:
         return ""
     position, total = chain
-    return (
-        f'<div class="repeat">Repeat fault - outage {position} of {total} '
-        f"at this location in quick succession</div>"
-    )
+    return f'<div class="repeat">Repeat fault - outage {position} of {total} at this location in quick succession</div>'
 
 
 ROW_LABEL = {
@@ -551,8 +529,7 @@ def _update_line(row, key, planned=False):
         bits.append(f"<b>{label}</b>")
     if customers is not None:
         bits.append(
-            f"{customers:,} customer{'' if customers == 1 else 's'}"
-            + (" still off" if kind == "update" else "")
+            f"{customers:,} customer{'' if customers == 1 else 's'}" + (" still off" if kind == "update" else "")
         )
     cls = ' class="key"' if key else ""
     return f"<li{cls}><time>{_when(_local(when))}</time>{' · '.join(bits)}</li>"
@@ -566,9 +543,7 @@ def _updates_html(rows, planned=False):
     if len(rows) <= 2:
         return ""
     if len(rows) <= model.INLINE_UPDATES:
-        body = "".join(
-            _update_line(r, i in (0, len(rows) - 1), planned) for i, r in enumerate(rows)
-        )
+        body = "".join(_update_line(r, i in (0, len(rows) - 1), planned) for i, r in enumerate(rows))
         return f'<ul class="tl">{body}</ul>'
     mid = rows[1:-1]
     inner = "".join(_update_line(r, False, planned) for r in mid)
@@ -619,18 +594,13 @@ def ungraded_reason(ym, faults, until):
         # past the month's end: it can never reach five days, so promise no date
         if when >= model.month_end(ym):
             return f"Only part of {month_label(ym)} was watched, so it is not graded"
-        return (
-            f"{month_label(ym)} is too new to grade. Grades appear from {model.local(when):%-d %B}"
-        )
+        return f"{month_label(ym)} is too new to grade. Grades appear from {model.local(when):%-d %B}"
     if faults < model.MIN_GRADED_FAULTS:
         return f"Too few faults in {month_label(ym)} to grade fairly"
     # Past both gates, nothing was judged: every fault that started in the month
     # is still out at the horizon, or every one counted began before it. Blaming
     # the count here would contradict the Faults column beside it.
-    return (
-        f"No fault that started in {month_label(ym)} has been restored yet, "
-        "so there is nothing to grade"
-    )
+    return f"No fault that started in {month_label(ym)} has been restored yet, so there is nothing to grade"
 
 
 def _grade_chip(grade, month=None, reason=None):
@@ -648,10 +618,7 @@ def _grade_chip(grade, month=None, reason=None):
         # bare, never the faults wording: guessing at a gate is what went wrong
         else reason or f"Not graded{when or ' this month'}"
     )
-    return (
-        f'<span class="gradechip g-{grade or "none"}" title="{html.escape(title)}">'
-        f"{grade or '–'}</span>"
-    )
+    return f'<span class="gradechip g-{grade or "none"}" title="{html.escape(title)}">{grade or "–"}</span>'
 
 
 def _county_cases(by_month, months):
@@ -730,9 +697,7 @@ def _county_months_html(county, data, months, until):
         if not model.month_watched(ym, until):
             rows.append(
                 f'<tr><th scope="row">{month_label(ym)}<span class="part">{watched}</span></th>'
-                f"<td>{_grade_chip(None, reason=ungraded_reason(ym, 0, until))}</td>"
-                + "<td>–</td>" * 7
-                + "</tr>"
+                f"<td>{_grade_chip(None, reason=ungraded_reason(ym, 0, until))}</td>" + "<td>–</td>" * 7 + "</tr>"
             )
             continue
         rows.append(
@@ -798,8 +763,7 @@ def county_page(county, data, by_month, months, until, all_counties, areas=(), s
         '<a class="back" href="../index.html">← All counties</a>',
         f'<div class="chead">{_grade_chip(grade, month_label(months[-1]), reason)}',
         f"<h1>County {html.escape(county)}</h1></div>",
-        f'<div class="sub">About {data["customers"][county]:,} homes '
-        "and businesses · estimated from Census 2022</div>",
+        f'<div class="sub">About {data["customers"][county]:,} homes and businesses · estimated from Census 2022</div>',
     ]
     # A `title` does not open on a touch screen and a bare dash reads as a
     # verdict. Which gate shut is not the reader's problem: all three are said
@@ -832,11 +796,7 @@ def county_page(county, data, by_month, months, until, all_counties, areas=(), s
             f'<ul class="areas">{_area_items(county, areas, "../")}</ul></div>'
         )
     body.append('<div class="card"><h2>Every county</h2><p class="nav">')
-    body.append(
-        " ".join(
-            f'<a href="{slug(c)}.html">{html.escape(c)}</a>' for c in all_counties if c != county
-        )
-    )
+    body.append(" ".join(f'<a href="{slug(c)}.html">{html.escape(c)}</a>' for c in all_counties if c != county))
     body.append("</p></div>")
 
     return _page(
@@ -949,8 +909,7 @@ def area_index(outages, sa_index):
         events.sort(key=lambda outage: (outage.start, outage.id), reverse=True)
         by_county[county].append(Area(code, events[0].town, sa_index.town_pop[code], events))
     return [
-        (county, sorted(areas, key=lambda area: (area.name, area.code)))
-        for county, areas in sorted(by_county.items())
+        (county, sorted(areas, key=lambda area: (area.name, area.code))) for county, areas in sorted(by_county.items())
     ]
 
 
@@ -1133,9 +1092,7 @@ def write(site_dir, outages, sa_index, now, until):
     # entries carry a slug now, and the old searchHits calls toLowerCase on
     # them - renaming with the shape means that reader gets the box's own
     # "unavailable, try reloading" instead of a dropdown stuck on "Searching".
-    (site_dir / "search.js").write_text(
-        "window.ESB_PLACES = " + _dumps(search) + ";\n", encoding="utf-8"
-    )
+    (site_dir / "search.js").write_text("window.ESB_PLACES = " + _dumps(search) + ";\n", encoding="utf-8")
     (site_dir / "areas.html").write_text(
         _page(
             AREAS_HTML,
@@ -1149,9 +1106,7 @@ def write(site_dir, outages, sa_index, now, until):
         # A shard is written for every county, including one with nothing in it,
         # so the loader never has to tell a 404 apart from a quiet county.
         (site_dir / "h" / f"{slug(county)}.js").write_text(
-            f"(window.ESB_CASES=window.ESB_CASES||{{}})[{_dumps(county)}] = "
-            + _dumps(by_month)
-            + ";\n",
+            f"(window.ESB_CASES=window.ESB_CASES||{{}})[{_dumps(county)}] = " + _dumps(by_month) + ";\n",
             encoding="utf-8",
         )
         (site_dir / "c" / f"{slug(county)}.html").write_text(
@@ -1168,9 +1123,7 @@ def write(site_dir, outages, sa_index, now, until):
             encoding="utf-8",
         )
         # Every county, an empty one too: the URL is stable, like the shard's.
-        (site_dir / "c" / f"{slug(county)}.csv").write_text(
-            county_csv(by_county.get(county, [])), encoding="utf-8"
-        )
+        (site_dir / "c" / f"{slug(county)}.csv").write_text(county_csv(by_county.get(county, [])), encoding="utf-8")
 
     area_paths = []
     for county, areas in index:
@@ -1188,9 +1141,7 @@ def write(site_dir, outages, sa_index, now, until):
 
     lastmod = model.local(now).strftime("%Y-%m-%d")
     paths = [""] + [f"c/{slug(c)}.html" for c in sa_index.counties] + ["areas.html"] + area_paths
-    (site_dir / "sitemap.xml").write_text(
-        statusui.sitemap(BASE_URL, paths, lastmod), encoding="utf-8"
-    )
+    (site_dir / "sitemap.xml").write_text(statusui.sitemap(BASE_URL, paths, lastmod), encoding="utf-8")
     (site_dir / "robots.txt").write_text(statusui.robots(BASE_URL), encoding="utf-8")
     return data
 
