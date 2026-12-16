@@ -819,5 +819,5 @@ county view, whose lists are one month and carry no ids.
 
 - **What it can truthfully say is short.** No cookies or browser storage (none in `site.html` or statusui's scripts), no forms, nothing loaded from another host but the beacon, search run in the browser against `search.js` from this site. The outage records name places, not people.
 - **The link sits in the `#gen` line** of all five templates (`Source code · Privacy · not affiliated ...`), one hop from every page, as ahlovely links it from its footer. A separate footer line was rejected: the index footer is the site's one block of prose, and the area and county footers already carry two lines.
-- **Contact is a GitHub issue,** because the site publishes no email address. Whether it should is the owner's call.
+- **Contact is hello@barryc.ie** (Barry, 2026-12-16). The first draft pointed at GitHub issues, which are public, so a rights request there would have published itself. The page now says issues are public and asks for no personal details in one.
 - **uisce carries the same beacon and has no privacy page either.** The `#gen` line is a shape shared with uisce, so its page should follow.
