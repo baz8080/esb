@@ -210,13 +210,13 @@ def _run(data_dir: Path, client: EsbClient, delay_ms: int, deadline: float) -> i
         return _collect(store, client, delay_ms, stop, deadline)
 
 
-def _empty_alarm_due(earlier: list[str | None]) -> bool:
-    """Whether an empty run that follows these empty ones, newest first, should alert."""
-    if len(earlier) + 1 < EMPTY_RUNS_BEFORE_ALERT:
+def _empty_alarm_due(streak: list[str | None]) -> bool:
+    """Whether the newest of these empty runs should alert, given their statuses, newest first."""
+    if len(streak) < EMPTY_RUNS_BEFORE_ALERT:
         return False
     # Not a test for the sixth run exactly: a rebuild can add a run that
     # crashed, which would carry the count past it.
-    return EMPTY_FEED_STATUS not in earlier[: EMPTY_RUNS_BETWEEN_ALERTS - 1]
+    return EMPTY_FEED_STATUS not in streak[:EMPTY_RUNS_BETWEEN_ALERTS]
 
 
 def _run_status(partial, drift, left, empty_alarm):
@@ -402,9 +402,9 @@ def _record_outcome(store: Store, client: EsbClient, run: _Run, tally: _DetailTa
     left = run.n_todo - tally.begun
     partial = attempted > 0 and failed >= PARTIAL_FAILURE_MIN and failed / attempted > PARTIAL_FAILURE_THRESHOLD
 
-    earlier_empty = store.empty_streak()
-    empty_alarm = run.n_listed == 0 and _empty_alarm_due(earlier_empty)
-    status, code = _run_status(partial, drift, left, empty_alarm)
+    # This run leads the streak with no status yet: the streak decides it.
+    streak = [None, *store.empty_streak()] if run.n_listed == 0 else []
+    status, code = _run_status(partial, drift, left, _empty_alarm_due(streak))
 
     store.finish_run(
         run_id=run.id,
@@ -433,7 +433,7 @@ def _record_outcome(store: Store, client: EsbClient, run: _Run, tally: _DetailTa
         unique = sorted({d.split(": ", 1)[-1] for d in drift})
         return alert.fail(alert.schema_banner(unique), alert.EXIT_SCHEMA_DRIFT)
     if code == alert.EXIT_EMPTY_FEED:
-        return alert.fail(alert.empty_feed_banner(len(earlier_empty) + 1), code)
+        return alert.fail(alert.empty_feed_banner(len(streak)), code)
     return alert.EXIT_OK
 
 
