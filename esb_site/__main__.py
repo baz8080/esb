@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import model, render
 
-DEFAULT_DATA_DIR = os.environ.get("ESB_DATA_DIR", "data")
+DEFAULT_DATA_DIR = os.environ.get("ESB_DATA_DIR", "/var/lib/esb-outages")
 DEFAULT_OUT = "out/site"
 
 
