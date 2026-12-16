@@ -812,3 +812,12 @@ county view, whose lists are one month and carry no ids.
 - **Nothing skips where the clip margin is not honoured.** Safari supports `content-visibility: auto` but not `overflow-clip-margin`, so it would cut the timeline dots (4 px outside a case) and the focus rings the margin exists for. Both rules sit inside `@supports (overflow-clip-margin: 6px)`; Safari gets the page as it was before.
 - **The stray-`data.js` guard is real.** `write()` now deletes a `data.js` left by an earlier build, and `PayloadCase` seeds one before building and checks the page carries the payload itself, rather than only being larger than it.
 - **Not fixed here:** a county shard that lands after statusui's 10 s timeout is never shown, because loadShard ignores a late onload and `HSTATE` stays `"error"`; the fix belongs in loadShard, for every site at once. Fixed there in statusui#22 (pinned 2026-10-02): held 12 s in a browser, Cork showed "Could not load" at 10.6 s and its outages at 13.1 s with no navigation.
+
+## The site has a privacy page - 2026-12-16
+
+`.house/style/sites.md` rule 5: a site that counts visits has a privacy page. This one has carried Cloudflare's beacon on every page, so it gets `privacy.html`, modelled on ahlovely.ie's: a short version, who is responsible, who handles data (GitHub hosts, Cloudflare counts), what a visit does, analytics, the outage data, rights and a dated change list.
+
+- **What it can truthfully say is short.** No cookies or browser storage (none in `site.html` or statusui's scripts), no forms, nothing loaded from another host but the beacon, search run in the browser against `search.js` from this site. The outage records name places, not people.
+- **The link sits in the `#gen` line** of all five templates (`Source code · Privacy · not affiliated ...`), one hop from every page, as ahlovely links it from its footer. A separate footer line was rejected: the index footer is the site's one block of prose, and the area and county footers already carry two lines.
+- **Contact is a GitHub issue,** because the site publishes no email address. Whether it should is the owner's call.
+- **uisce carries the same beacon and has no privacy page either.** The `#gen` line is a shape shared with uisce, so its page should follow.

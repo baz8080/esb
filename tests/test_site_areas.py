@@ -384,5 +384,17 @@ class TestTheRestOfTheSite(AreaSiteCase):
             self.assertTrue((self.out / href).exists(), href)
 
 
+class TestThePrivacyPage(AreaSiteCase):
+    def test_it_is_written_and_in_the_sitemap(self):
+        self.assertIn("<h1>Privacy</h1>", self.page("privacy.html"))
+        self.assertIn(f"{render.BASE_URL}/privacy.html", self.page("sitemap.xml"))
+
+    def test_every_page_links_it_where_it_resolves(self):
+        for path in self.out.rglob("*.html"):
+            hrefs = re.findall(r'href="([./]*privacy\.html)"', path.read_text())
+            self.assertEqual(len(hrefs), 1, path)
+            self.assertTrue((path.parent / hrefs[0]).resolve().exists(), path)
+
+
 if __name__ == "__main__":
     unittest.main()
