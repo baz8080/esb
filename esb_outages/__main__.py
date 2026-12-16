@@ -13,7 +13,7 @@ from .client import EsbClient
 from .poll import DEFAULT_DELAY_MS, milliseconds, poll_lock, run_check, run_poll
 from .store import Store
 
-DEFAULT_DATA_DIR = os.environ.get("ESB_DATA_DIR", "/data")
+DEFAULT_DATA_DIR = os.environ.get("ESB_DATA_DIR", "/var/lib/esb-outages")
 
 
 def _human_bytes(size: int) -> str:
