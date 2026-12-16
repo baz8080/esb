@@ -31,6 +31,7 @@ TEMPLATES = Path(__file__).parent
 SITE_HTML = TEMPLATES / "site.html"
 COUNTY_HTML = TEMPLATES / "county.html"
 AREAS_HTML = TEMPLATES / "areas.html"
+PRIVACY_HTML = TEMPLATES / "privacy.html"
 AREA_HTML = TEMPLATES / "area.html"
 SITE_CSS = TEMPLATES / "site.css"
 
@@ -1100,6 +1101,10 @@ def write(site_dir, outages, sa_index, now, until):
         ),
         encoding="utf-8",
     )
+    (site_dir / "privacy.html").write_text(
+        _page(PRIVACY_HTML, {"CANONICAL": f"{BASE_URL}/privacy.html"}),
+        encoding="utf-8",
+    )
 
     for county in sa_index.counties:
         by_month = shard(by_county.get(county, []), months, until)
@@ -1140,7 +1145,7 @@ def write(site_dir, outages, sa_index, now, until):
             area_paths.append(rel)
 
     lastmod = model.local(now).strftime("%Y-%m-%d")
-    paths = [""] + [f"c/{slug(c)}.html" for c in sa_index.counties] + ["areas.html"] + area_paths
+    paths = [""] + [f"c/{slug(c)}.html" for c in sa_index.counties] + ["areas.html", "privacy.html"] + area_paths
     (site_dir / "sitemap.xml").write_text(statusui.sitemap(BASE_URL, paths, lastmod), encoding="utf-8")
     (site_dir / "robots.txt").write_text(statusui.robots(BASE_URL), encoding="utf-8")
     return data
