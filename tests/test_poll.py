@@ -546,6 +546,21 @@ class TestEmptyFeed(PollTestCase):
         self.assertEqual(self.poll(FakeClient(list_error=TransientError("refused"))), alert.EXIT_UNREACHABLE)
         self.assertEqual(self.poll_empty(1), [alert.EXIT_EMPTY_FEED])
 
+    def test_a_drifted_list_neither_counts_nor_resets(self):
+        self.poll_empty(EMPTY_RUNS_BEFORE_ALERT - 1)
+        for _ in range(EMPTY_RUNS_BEFORE_ALERT):
+            self.assertEqual(self.poll(FakeClient(list_body={})), alert.EXIT_SCHEMA_DRIFT)
+        self.assertEqual(self.poll_empty(1), [alert.EXIT_EMPTY_FEED])
+        self.assertIn(f"The last {EMPTY_RUNS_BEFORE_ALERT} runs", self.err)
+
+    def test_a_crashed_run_restored_by_a_rebuild_does_not_skip_the_alarm(self):
+        self.poll_empty(EMPTY_RUNS_BEFORE_ALERT - 1)
+        with unittest.mock.patch.object(Store, "finish_run", side_effect=RuntimeError("boom")):
+            self.assertEqual(self.poll_empty(1), [alert.EXIT_CRASH])
+        with self.store() as store:
+            store.rebuild()
+        self.assertEqual(self.poll_empty(1), [alert.EXIT_EMPTY_FEED])
+
     def test_the_count_survives_a_rebuild(self):
         self.poll_empty(EMPTY_RUNS_BEFORE_ALERT - 1)
         with self.store() as store:

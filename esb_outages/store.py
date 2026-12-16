@@ -557,14 +557,16 @@ class Store:
             [fields[k] for k in keys],
         )
 
-    def empty_streak(self) -> int:
-        """How many recorded runs in a row, up to the latest, reached the feed and got an empty list."""
-        # A run that never reached the feed has a null n_listed and neither
-        # adds to the streak nor breaks it.
-        return self.conn.execute(
-            "SELECT COUNT(*) FROM run WHERE n_listed = 0 AND started_at_utc >"
+    def empty_streak(self) -> list[str | None]:
+        """The statuses, newest first, of the runs that got an empty list since one last listed an outage."""
+        # A run that never reached the feed (null n_listed) or got an unusable
+        # list (schema_drift) says nothing about it, so it is passed over.
+        rows = self.conn.execute(
+            "SELECT status FROM run WHERE n_listed = 0 AND status IS NOT 'schema_drift' AND started_at_utc >"
             " COALESCE((SELECT MAX(started_at_utc) FROM run WHERE n_listed > 0), '')"
-        ).fetchone()[0]
+            " ORDER BY started_at_utc DESC"
+        )
+        return [row["status"] for row in rows]
 
     # ---- rebuild ---------------------------------------------------------
 
