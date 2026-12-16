@@ -18,11 +18,14 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+permissions:
+  contents: read
+
 jobs:
   lint:
     # Draft PRs skip CI until marked ready for review.
     if: github.event.pull_request.draft != true
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
@@ -37,7 +40,7 @@ jobs:
           prune-cache: true
 
       - name: Install dev tooling
-        run: uv sync --group dev
+        run: uv sync --locked
 
       - name: Lint
         run: uv run ruff check
@@ -50,7 +53,7 @@ jobs:
 
   test:
     if: github.event.pull_request.draft != true
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -75,6 +78,9 @@ jobs:
           # recommended for GitHub-hosted runners: keep source-built wheels,
           # drop pre-built ones before the cache is saved
           prune-cache: true
+
+      - name: Install
+        run: uv sync --locked
 
       - name: Rebuild the database from the raw logs
         run: uv run python -m esb_outages --data-dir esb-data rebuild
