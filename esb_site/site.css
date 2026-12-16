@@ -94,9 +94,3 @@ footer { margin-top: 26px; padding-top: 0; border-top: 0; }
     135deg, transparent 0 2px, color-mix(in srgb, var(--ink) 55%, transparent) 2px 3.5px);
 }
 .legend i.storm { background-color: var(--cell-empty); }
-
-/* privacy.html: base.css resets every margin, which runs prose together */
-.policy h1 { font-size: 20px; font-weight: 650; margin-bottom: 14px; }
-.policy h2 { font-size: 15px; font-weight: 650; margin: 22px 0 6px; }
-.policy p, .policy ul { margin-bottom: 10px; line-height: 1.55; }
-.policy ul { padding-left: 20px; }
