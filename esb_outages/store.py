@@ -557,6 +557,15 @@ class Store:
             [fields[k] for k in keys],
         )
 
+    def empty_streak(self) -> int:
+        """How many recorded runs in a row, up to the latest, reached the feed and got an empty list."""
+        # A run that never reached the feed has a null n_listed and neither
+        # adds to the streak nor breaks it.
+        return self.conn.execute(
+            "SELECT COUNT(*) FROM run WHERE n_listed = 0 AND started_at_utc >"
+            " COALESCE((SELECT MAX(started_at_utc) FROM run WHERE n_listed > 0), '')"
+        ).fetchone()[0]
+
     # ---- rebuild ---------------------------------------------------------
 
     def _read_run_records(self):

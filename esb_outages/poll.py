@@ -43,6 +43,10 @@ LOCK_WAIT_S = 120
 PARTIAL_FAILURE_THRESHOLD = 0.25
 PARTIAL_FAILURE_MIN = 3
 
+# Three hours of empty lists at the 30-minute interval, then a reminder a day.
+EMPTY_RUNS_BEFORE_ALERT = 6
+EMPTY_RUNS_BETWEEN_ALERTS = 48
+
 
 @contextlib.contextmanager
 def poll_lock(data_dir: Path, wait_s: float = 0):
@@ -205,7 +209,12 @@ def _run(data_dir: Path, client: EsbClient, delay_ms: int, deadline: float) -> i
         return _collect(store, client, delay_ms, stop, deadline)
 
 
-def _run_status(partial, drift, left):
+def _empty_alarm_due(streak: int) -> bool:
+    past = streak - EMPTY_RUNS_BEFORE_ALERT
+    return past >= 0 and past % EMPTY_RUNS_BETWEEN_ALERTS == 0
+
+
+def _run_status(partial, drift, left, empty_alarm):
     if partial:
         status, code = "partial", alert.EXIT_PARTIAL
     elif drift:
@@ -214,6 +223,8 @@ def _run_status(partial, drift, left):
         # Told to stop with work undone. Not an alarm: the list is on disk,
         # what was fetched is committed, and the next run takes the rest first.
         status, code = "cut_short", alert.EXIT_OK
+    elif empty_alarm:
+        status, code = "empty_feed", alert.EXIT_EMPTY_FEED
     else:
         status, code = "ok", alert.EXIT_OK
     return status, code
@@ -386,7 +397,9 @@ def _record_outcome(store: Store, client: EsbClient, run: _Run, tally: _DetailTa
     left = run.n_todo - tally.begun
     partial = attempted > 0 and failed >= PARTIAL_FAILURE_MIN and failed / attempted > PARTIAL_FAILURE_THRESHOLD
 
-    status, code = _run_status(partial, drift, left)
+    # This run is not in the table yet, so it is added to the streak here.
+    empty_runs = 0 if run.n_listed else store.empty_streak() + 1
+    status, code = _run_status(partial, drift, left, _empty_alarm_due(empty_runs))
 
     store.finish_run(
         run_id=run.id,
@@ -414,6 +427,8 @@ def _record_outcome(store: Store, client: EsbClient, run: _Run, tally: _DetailTa
         # Deduplicated: one changed field would otherwise report once per outage.
         unique = sorted({d.split(": ", 1)[-1] for d in drift})
         return alert.fail(alert.schema_banner(unique), alert.EXIT_SCHEMA_DRIFT)
+    if code == alert.EXIT_EMPTY_FEED:
+        return alert.fail(alert.empty_feed_banner(empty_runs), code)
     return alert.EXIT_OK
 
 

@@ -22,6 +22,7 @@ EXIT_UNREACHABLE = 3
 EXIT_SCHEMA_DRIFT = 4
 EXIT_PARTIAL = 5
 EXIT_STORAGE = 6
+EXIT_EMPTY_FEED = 7
 
 EXIT_MEANINGS = {
     EXIT_OK: "success",
@@ -31,6 +32,7 @@ EXIT_MEANINGS = {
     EXIT_SCHEMA_DRIFT: "API response shape changed",
     EXIT_PARTIAL: "too many detail fetches failed",
     EXIT_STORAGE: "data directory not writable",
+    EXIT_EMPTY_FEED: "feed empty run after run",
 }
 
 
@@ -99,6 +101,28 @@ def schema_banner(problems: list[str]) -> str:
             "Raw responses were still written to the JSONL log verbatim, so no",
             "data has been lost. Update esb_outages/parse.py to handle the new",
             "shape, then run 'rebuild' to re-derive the database.",
+        ],
+    )
+
+
+def empty_feed_banner(streak: int) -> str:
+    return banner(
+        "ESB POLLER: THE FEED HAS GONE EMPTY",
+        [
+            f"The last {streak} runs to reach ESB all got an empty outage list.",
+            "The key was accepted and the response has its usual shape, so",
+            "nothing else will report this. The likely cause is ESB changing",
+            "what the endpoint returns.",
+            "",
+            "Check:",
+            "  1. Open https://powercheck.esbnetworks.ie in a browser.",
+            "  2. If the map shows no outages either, the feed is right and",
+            "     there is nothing to fix.",
+            "  3. If it shows outages, they are not being collected. Open",
+            "     developer tools -> Network, reload, and compare the request",
+            "     to api.esb.ie with BASE_URL in esb_outages/client.py.",
+            "",
+            "This repeats about once a day until a run lists an outage.",
         ],
     )
 

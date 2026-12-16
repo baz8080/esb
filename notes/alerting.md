@@ -70,3 +70,32 @@ disposable file, which four review rounds kept finding holes in.
 Neither the storage alert nor the crash pings: the run stored nothing
 reliable, so it joins the rejected key and the unreachable feed in raising
 both alarms.
+
+## The feed coming back empty - 2026-12-16
+
+A 200 with an empty `outageMessage` passed every check: the key is accepted, the
+shape is right, there is nothing to fetch, the run is `ok` and the heartbeat
+pings. If ESB changed what sits behind a still-valid key, collection would stop
+and nothing would say so. The site's stale banner would not either, because its
+horizon is the last run that reached the feed, and these runs do.
+
+So the sixth empty run in a row raises the webhook, exit 7, and every 48th after
+it repeats the alarm, which is about once a day. Measured on 6,548 runs that
+reached the feed, 31 July to 16 December 2026: none was empty, the shortest list
+held 1 outage, and 431 runs listed fewer than 5. A single empty list on a calm
+night is therefore plausible, and three hours of them is not.
+
+The count is read from the `run` table, so it needs no state of its own and a
+rebuild restores it. A run that never reached the feed neither adds to it nor
+resets it: it says nothing about what the list holds, and has its own alarm.
+
+**The heartbeat still pings.** The collector is running and reaching the feed,
+which is all the heartbeat claims.
+
+Rejected: alerting on the first empty run, for the calm night above. Alerting on
+every run past the sixth, 48 messages a day about one fact. Reusing exit 4, whose
+meaning is that the response shape changed and the parser needs an update, when
+here the shape is the same and the parser is fine. A floor above zero, such as
+fewer than 5 listed, which 431 ordinary runs would have met.
+
+What would reopen it: a genuine three-hour spell with nothing listed.
