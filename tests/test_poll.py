@@ -12,6 +12,7 @@ import threading
 import unittest
 import unittest.mock
 import urllib.error
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from esb_outages import alert
@@ -19,6 +20,8 @@ from esb_outages import client as esb_client
 from esb_outages.client import ApiError, AuthError, NotFound, TransientError
 from esb_outages.poll import (
     DEFAULT_DELAY_MS,
+    EMPTY_RUNS_BEFORE_ALERT,
+    EMPTY_RUNS_BETWEEN_ALERTS,
     RUN_BUDGET_S,
     check_writable,
     poll_lock,
@@ -499,6 +502,72 @@ class TestStorm(PollTestCase):
         self.assertEqual(signal.getsignal(signal.SIGTERM), signal.SIG_DFL)
 
 
+class TestEmptyFeed(PollTestCase):
+    """An empty list passes every other check, so only a run of them can say
+    that collection has stopped."""
+
+    def setUp(self):
+        super().setUp()
+        self.now = datetime(2026, 9, 6, tzinfo=UTC)
+
+    def poll(self, client):
+        # Each run gets its own half hour: the streak is read in start order.
+        self.now += timedelta(minutes=30)
+        stamp = self.now.strftime("%Y-%m-%dT%H:%M:%SZ")
+        with unittest.mock.patch("esb_outages.poll.utc_now_iso", return_value=stamp):
+            return super().poll(client)
+
+    def poll_empty(self, times):
+        return [self.poll(FakeClient(list_body=make_list())) for _ in range(times)]
+
+    def test_the_sixth_empty_run_alerts_and_no_earlier_one_does(self):
+        *before, last = self.poll_empty(EMPTY_RUNS_BEFORE_ALERT)
+        self.assertEqual(set(before), {alert.EXIT_OK})
+        self.assertEqual(last, alert.EXIT_EMPTY_FEED)
+        self.assertIn(f"The last {EMPTY_RUNS_BEFORE_ALERT} runs", self.err)
+        with self.store() as store:
+            row = store.conn.execute("SELECT status, exit_code FROM run ORDER BY started_at_utc DESC").fetchone()
+        self.assertEqual(tuple(row), ("empty_feed", alert.EXIT_EMPTY_FEED))
+
+    def test_it_repeats_once_a_day_not_every_run(self):
+        self.poll_empty(EMPTY_RUNS_BEFORE_ALERT)
+        *quiet, repeat = self.poll_empty(EMPTY_RUNS_BETWEEN_ALERTS)
+        self.assertEqual(set(quiet), {alert.EXIT_OK})
+        self.assertEqual(repeat, alert.EXIT_EMPTY_FEED)
+
+    def test_a_run_that_lists_an_outage_starts_the_count_again(self):
+        self.poll_empty(EMPTY_RUNS_BEFORE_ALERT - 1)
+        self.poll(self.client_with("fault"))
+        codes = self.poll_empty(EMPTY_RUNS_BEFORE_ALERT)
+        self.assertEqual(codes.index(alert.EXIT_EMPTY_FEED), EMPTY_RUNS_BEFORE_ALERT - 1)
+
+    def test_an_unreachable_run_neither_counts_nor_resets(self):
+        self.poll_empty(EMPTY_RUNS_BEFORE_ALERT - 1)
+        self.assertEqual(self.poll(FakeClient(list_error=TransientError("refused"))), alert.EXIT_UNREACHABLE)
+        self.assertEqual(self.poll_empty(1), [alert.EXIT_EMPTY_FEED])
+
+    def test_a_drifted_list_neither_counts_nor_resets(self):
+        self.poll_empty(EMPTY_RUNS_BEFORE_ALERT - 1)
+        for _ in range(EMPTY_RUNS_BEFORE_ALERT):
+            self.assertEqual(self.poll(FakeClient(list_body={})), alert.EXIT_SCHEMA_DRIFT)
+        self.assertEqual(self.poll_empty(1), [alert.EXIT_EMPTY_FEED])
+        self.assertIn(f"The last {EMPTY_RUNS_BEFORE_ALERT} runs", self.err)
+
+    def test_a_crashed_run_restored_by_a_rebuild_does_not_skip_the_alarm(self):
+        self.poll_empty(EMPTY_RUNS_BEFORE_ALERT - 1)
+        with unittest.mock.patch.object(Store, "finish_run", side_effect=RuntimeError("boom")):
+            self.assertEqual(self.poll_empty(1), [alert.EXIT_CRASH])
+        with self.store() as store:
+            store.rebuild()
+        self.assertEqual(self.poll_empty(1), [alert.EXIT_EMPTY_FEED])
+
+    def test_the_count_survives_a_rebuild(self):
+        self.poll_empty(EMPTY_RUNS_BEFORE_ALERT - 1)
+        with self.store() as store:
+            store.rebuild()
+        self.assertEqual(self.poll_empty(1), [alert.EXIT_EMPTY_FEED])
+
+
 class TestWebhookAlerting(unittest.TestCase):
     """The webhook is the alerting channel; failures must reach it."""
 
@@ -638,6 +707,11 @@ class TestHeartbeat(PollTestCase):
             detail_errors={detail(k)["outageId"]: TransientError("503") for k in kinds},
         )
         self.assertEqual(self.poll(client), alert.EXIT_PARTIAL)
+        self.assertEqual(self.paths(), ["/hook"])
+
+    def test_an_empty_feed_alert_still_pings(self):
+        with unittest.mock.patch("esb_outages.poll.EMPTY_RUNS_BEFORE_ALERT", 1):
+            self.assertEqual(self.poll(FakeClient(list_body=make_list())), alert.EXIT_EMPTY_FEED)
         self.assertEqual(self.paths(), ["/hook"])
 
     def test_the_ping_is_a_get(self):

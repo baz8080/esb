@@ -134,6 +134,7 @@ banner it prints:
 | 4 | API response shape changed (raw data still safe) |
 | 5 | A broad failure of detail fetches |
 | 6 | Data directory not writable, before the run or during it (a full disk) |
+| 7 | The outage list has come back empty for six runs in a row (three hours), then again about once a day while it stays empty |
 
 Deliberately *not* alerts: a per-outage 404 (the outage was purged between the
 list call and its detail call — routine), and one or two isolated fetch failures.
@@ -154,8 +155,9 @@ a single catch-up run after a reboot does not, then set its ping URL in
 `/etc/esb-outages.env`. `sudo esb test-alert` pings it too, so the same command
 proves both channels.
 
-The ping is sent for schema drift and partial runs as well as clean ones,
-because those still put the list on disk and the webhook already reports them.
+The ping is sent for schema drift, partial runs and an empty feed as well as
+clean runs, because those still put the list on disk and the webhook already
+reports them.
 It is not sent when the key is rejected or ESB cannot be reached, so those
 failures raise both alarms, which is right: collection has stopped.
 
