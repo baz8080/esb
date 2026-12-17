@@ -19,6 +19,7 @@ SERVICE_USER="esb"
 
 # Readable only by root, which is why these commands need sudo.
 if [ -r "$ENV_FILE" ]; then
+    # shellcheck source=/dev/null # the env file is on the Pi, not in the repo
     . "$ENV_FILE"
 fi
 

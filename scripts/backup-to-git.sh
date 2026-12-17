@@ -34,6 +34,7 @@ notify() {
 
 # set -e stops the script at any other failed step (a stale .git/index.lock
 # after a power cut, a full disk), which would otherwise exit unannounced.
+# shellcheck disable=SC2154 # rc is assigned inside the trap's own string
 trap 'rc=$?; [ "$rc" -eq 0 ] || [ -n "$notified" ] || notify "ESB backup: failed (exit $rc), so what is new may not be offsite.
 See: journalctl -u esb-backup.service -n 20"' EXIT
 # The unit's timeout sends SIGTERM, which would otherwise skip the trap above.

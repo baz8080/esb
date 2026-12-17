@@ -47,8 +47,8 @@ fi
 echo "installing code to $PREFIX"
 mkdir -p "$PREFIX"
 rm -rf "$PREFIX/esb_outages" "$PREFIX/scripts"
-cp -r "$SRC/esb_outages" "$PREFIX/"
-cp -r "$SRC/scripts" "$PREFIX/"
+cp -R "$SRC/esb_outages" "$PREFIX/"
+cp -R "$SRC/scripts" "$PREFIX/"
 chmod +x "$PREFIX/scripts/"*.sh
 
 mkdir -p "$DATA_DIR"
