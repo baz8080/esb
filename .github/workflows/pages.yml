@@ -28,11 +28,6 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    # The statusui step pushes the new pin to main.
-    permissions:
-      contents: write
-    outputs:
-      statusui: ${{ steps.statusui.outcome }}
     steps:
       - uses: actions/checkout@v7
 
@@ -47,24 +42,6 @@ jobs:
           # recommended for GitHub-hosted runners: keep source-built wheels,
           # drop pre-built ones before the cache is saved
           prune-cache: true
-
-      # A pin that can't move must not hold up the data: the build goes on with the
-      # old one, and the last job turns the run red. First, because it also brings
-      # the checkout up to main.
-      - name: Take the newest statusui
-        id: statusui
-        if: github.ref == 'refs/heads/main'
-        continue-on-error: true
-        timeout-minutes: 8
-        env:
-          ESB_DATA_DIR: ${{ github.workspace }}/esb-data
-        run: |
-          git clone -q --depth 1 https://github.com/baz8080/statusui "$RUNNER_TEMP/statusui"
-          "$RUNNER_TEMP/statusui/scripts/take-statusui.sh" '
-            uv run python -m esb_outages rebuild
-            uv run python -m unittest discover -s tests -t .
-            uv run python -m esb_site --out out/site
-          '
 
       # Unlike the sibling water site, there is no database to carry between
       # runs: the raw JSONL is the source of truth and replaying it is the
@@ -89,12 +66,37 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@v5
 
-  statusui-pin:
-    needs: [build, deploy]
-    if: needs.build.outputs.statusui == 'failure'
+  # After the deploy, so a pin that can't move never holds up the data. The run ends
+  # red and the site stays on its old pin.
+  statusui:
+    name: Take the newest statusui
+    needs: deploy
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    # To push the new pin to main and start a build with it.
+    permissions:
+      contents: write
+      actions: write
     steps:
-      - run: |
-          echo "::error::The site deployed on its old statusui pin. The build job's 'Take the newest statusui' step says why."
-          exit 1
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          # recommended for GitHub-hosted runners: keep source-built wheels,
+          # drop pre-built ones before the cache is saved
+          prune-cache: true
+
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ESB_DATA_DIR: ${{ github.workspace }}/esb-data
+        run: |
+          git clone -q --filter=blob:none https://github.com/baz8080/statusui "$RUNNER_TEMP/statusui"
+          "$RUNNER_TEMP/statusui/scripts/take-statusui.sh" '
+            git clone -q --depth 1 https://github.com/baz8080/esb-data
+            uv run python -m esb_outages rebuild
+            uv run python -m unittest discover -s tests -t .
+            uv run python -m esb_site
+          '
