@@ -91,12 +91,6 @@ jobs:
 
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ESB_DATA_DIR: ${{ github.workspace }}/esb-data
         run: |
           git clone -q --filter=blob:none https://github.com/baz8080/statusui "$RUNNER_TEMP/statusui"
-          "$RUNNER_TEMP/statusui/scripts/take-statusui.sh" '
-            git clone -q --depth 1 https://github.com/baz8080/esb-data
-            uv run python -m esb_outages rebuild
-            uv run python -m unittest discover -s tests -t .
-            uv run python -m esb_site
-          '
+          "$RUNNER_TEMP/statusui/scripts/take-statusui.sh" 'uv run scripts/check-site.sh'

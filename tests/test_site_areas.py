@@ -11,6 +11,8 @@ from __future__ import annotations
 import csv
 import json
 import re
+import shutil
+import subprocess
 import tempfile
 import unittest
 from datetime import UTC, datetime
@@ -314,6 +316,43 @@ class TestThePage(AreaSiteCase):
     def test_one_fault_is_not_one_faults(self):
         desc = re.search(r'name="description" content="([^"]*)"', self.page("a/dublin/skerries.html")).group(1)
         self.assertIn("1 fault and 0 planned power cuts", desc)
+
+
+# Enough of a page for the directory's search to run: one county and a row for each name.
+# The search box is already filled in, because the script filters as it loads.
+DIRECTORY_PAGE = """
+const rows = NAMES.map(name => ({ firstChild: { textContent: name }, hidden: false }));
+const county = { dataset: { county: "Dublin" }, querySelectorAll: () => rows };
+const searchBox = { value: QUERY, addEventListener() {} };
+global.document = {
+  getElementById: id => (id === "q" ? searchBox : {}),
+  querySelector: () => ({}),
+  querySelectorAll: () => [county],
+  body: { classList: { toggle() {} } },
+};
+"""
+DIRECTORY_SHOWN = "\nconsole.log(JSON.stringify(NAMES.filter((_, i) => !rows[i].hidden)));"
+
+
+@unittest.skipUnless(shutil.which("node"), "needs node on the PATH")
+class TestTheDirectorySearch(unittest.TestCase):
+    NAMES = ("Dún Laoghaire", "Skerries")
+
+    def shown(self, query):
+        script = re.findall(r"<script>(.*?)</script>", render.AREAS_HTML.read_text(encoding="utf-8"), re.S)[-1]
+        values = f"const NAMES = {json.dumps(self.NAMES)}, QUERY = {json.dumps(query)};"
+        program = values + DIRECTORY_PAGE + script + DIRECTORY_SHOWN
+        run = subprocess.run(["node", "-e", program], capture_output=True, text=True, timeout=15)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        return json.loads(run.stdout)
+
+    def test_a_name_is_found_with_or_without_its_fada(self):
+        for query in ("dun laoghaire", "dún laoghaire", "DÚN"):
+            with self.subTest(query=query):
+                self.assertEqual(self.shown(query), ["Dún Laoghaire"])
+
+    def test_a_stray_fada_still_finds_the_name(self):
+        self.assertEqual(self.shown("skérries"), ["Skerries"])
 
 
 class TestTheRestOfTheSite(AreaSiteCase):
