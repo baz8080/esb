@@ -773,6 +773,9 @@ is per-site is in statusui's README.
 
 ## The vendored copy became a pinned dependency — 2026-08-20
 
+Since 2026-12-22 `rollout.sh` is gone and the Build site workflow moves the pin: statusui's
+README, "The sites move their own pins".
+
 One day was enough to show the vendored mechanism's cost: a shared fix meant a sync, test,
 commit and PR in each of three repos, and the sites still drifted — this site and lifts were
 synced to statusui `f248ac3` while uisce sat five UI commits behind, with nothing failing to

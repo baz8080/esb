@@ -24,6 +24,12 @@ Python, and a field list plus `named()` in `site.html`; a test keeps the two in 
 - Escaping: `html.escape` in Python, statusui's `esc` in the page scripts
 - Test fixtures, fake servers and quiet runs: `tests/helpers.py`
 
+## The statusui pin
+
+- **Owner's rule, pull-requests "Branch, draft, ready" 1:** the Build site workflow commits a new
+  statusui pin to `main` without a PR, after this site's tests and build pass. The change was
+  looked at in statusui's own PR. Nothing else in `uv.lock` moves this way.
+
 ## CSS
 
 The colour and size tokens are statusui's custom properties (`--ink`, `--muted`,

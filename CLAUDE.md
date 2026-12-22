@@ -41,8 +41,9 @@ with it set before shipping anything that touches the numbers.
 The tokens, base CSS, row/bar/card components and the JS helpers that uisce, esb and lifts
 all use come from [`../statusui`](https://github.com/baz8080/statusui), a **uv git dependency
 pinned in `uv.lock`** (the `site` dependency group — `dependencies` stays empty for the Pi
-collector) and inlined into every page at build by `statusui.assemble()`. Edit it there,
-push, then `../statusui/rollout.sh` bumps the pin in all three sites and opens the PRs. This
+collector) and inlined into every page at build by `statusui.assemble()`. Edit it there, by
+PR. Its CI tests and builds this site with the change. After the merge, this site's Build
+site workflow moves the pin. This
 site's own rules are `esb_site/site.css`; the shared/per-site rule is in statusui's
 CLAUDE.md.
 
@@ -136,7 +137,7 @@ Every one of these has already cost someone an hour:
 | Banner, national heading and footer formats are aligned with uisce; the merged "How these numbers are worked out" disclosure and the "Source code · not affiliated" line are the shared shape | `notes/design-alignment.md` |
 | The app's county view links to `c/<slug>.html` from its own line under the heading; the wording names the difference (one month here, every month there) rather than calling itself a permalink, and uisce says the same sentence because its page stands in the same relation to its view | `notes/design-alignment.md` § The county page got a way in from the app |
 | The county page's meta description states the county's record, then names what the page holds, in that order — the page caps its list, and a snippet truncated mid-sentence must not read as an inventory | `notes/design-alignment.md` § The meta description had the same shape as the link |
-| The design layer is shared with uisce and lifts via `../statusui`, a uv git dependency pinned in `uv.lock` — edit upstream, then `../statusui/rollout.sh` bumps all three sites. Vendored copies were tried first and drifted within a day. `esb_site/site.css` is this site's own | `notes/grading.md` § The vendored copy became a pinned dependency; statusui's README |
+| The design layer is shared with uisce and lifts via `../statusui`, a uv git dependency pinned in `uv.lock`: edit upstream. Each site's Build site workflow then moves its pin, if the site's tests and build pass. Vendored copies were tried first and drifted within a day. `esb_site/site.css` is this site's own | `notes/grading.md` § The vendored copy became a pinned dependency; statusui's README |
 | Named areas get pages at `a/<county>/<area>.html` plus the `areas.html` directory, counting merged events, with no grade, day bar or CML at that level and no outage-count floor; "Around …" EDs and city `-rest` buckets get rows, not pages | `notes/area-pages.md` |
 | No page carries a "How to read this page" disclosure any more — the case row explains itself. The rule above the footer is off in `site.css` for the three static templates and re-enabled at the bottom of `site.html`, whose footer is the site's one block of prose | `notes/area-pages.md` § The area page's tail (2026-08-28) |
 | Every row in `areas.html` is a link: to the area's page where it has one, to `c/<county>.html` where it does not (876 of 1,270 rows). The county page's own copy leaves them plain — there it would link at itself | `notes/area-pages.md` § The directory stopped being two-thirds unclickable |

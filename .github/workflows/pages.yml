@@ -65,3 +65,38 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  # After the deploy, so a pin that can't move never holds up the data. The run ends
+  # red and the site stays on its old pin.
+  statusui:
+    name: Take the newest statusui
+    needs: deploy
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # To push the new pin to main and start a build with it.
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          # recommended for GitHub-hosted runners: keep source-built wheels,
+          # drop pre-built ones before the cache is saved
+          prune-cache: true
+
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ESB_DATA_DIR: ${{ github.workspace }}/esb-data
+        run: |
+          git clone -q --filter=blob:none https://github.com/baz8080/statusui "$RUNNER_TEMP/statusui"
+          "$RUNNER_TEMP/statusui/scripts/take-statusui.sh" '
+            git clone -q --depth 1 https://github.com/baz8080/esb-data
+            uv run python -m esb_outages rebuild
+            uv run python -m unittest discover -s tests -t .
+            uv run python -m esb_site
+          '
