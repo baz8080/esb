@@ -14,7 +14,7 @@ dependencies = []
 dev = ["ruff>=0.17.6"]
 site = ["statusui"]
 
-# Pinned to a commit in uv.lock; ../statusui/rollout.sh moves the pin.
+# Pinned to a commit in uv.lock; the Build site workflow moves the pin.
 [tool.uv.sources]
 statusui = { git = "https://github.com/baz8080/statusui" }
 

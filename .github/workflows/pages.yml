@@ -28,6 +28,11 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # The statusui step pushes the new pin to main.
+    permissions:
+      contents: write
+    outputs:
+      statusui: ${{ steps.statusui.outcome }}
     steps:
       - uses: actions/checkout@v7
 
@@ -49,6 +54,17 @@ jobs:
       - name: Rebuild the database from the raw logs
         run: uv run python -m esb_outages --data-dir esb-data rebuild
 
+      # A pin that can't move must not hold up the data: the build goes on with the
+      # old one, and the last job turns the run red.
+      - name: Take the newest statusui
+        id: statusui
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: baz8080/statusui/.github/actions/take-statusui@main
+        with:
+          test: ESB_DATA_DIR="$GITHUB_WORKSPACE/esb-data" uv run python -m unittest discover -s tests -t .
+
       - name: Build the site
         run: uv run python -m esb_site --data-dir esb-data --out out/site
 
@@ -65,3 +81,13 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  statusui-pin:
+    needs: [build, deploy]
+    if: needs.build.outputs.statusui == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "::error::The site deployed on its old statusui pin. The build job's 'Take the newest statusui' step says why."
+          exit 1
