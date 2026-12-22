@@ -16,6 +16,7 @@ uv run python -m esb_outages --data-dir <dir> poll      # one collection pass
 uv run python -m esb_outages --data-dir <dir> rebuild   # replay JSONL into esb.db
 uv run python -m esb_outages --data-dir <dir> stats
 uv run python -m esb_site --data-dir <dir>              # build out/site/
+uv run scripts/check-site.sh                            # tests and site build on current data, as statusui's CI runs them
 uv run --group dev ruff check
 uv run --group dev ruff format --check
 python3 tools/style_check.py                          # house style on changed lines
