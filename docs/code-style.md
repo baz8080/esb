@@ -27,7 +27,7 @@ Python, and a field list plus `named()` in `site.html`; a test keeps the two in 
 ## The statusui pin
 
 - **Owner's rule, pull-requests "Branch, draft, ready" 1:** the Build site workflow commits a new
-  statusui pin straight to `main`, once this site's tests pass with it. The change was looked at in
+  statusui pin straight to `main`, once this site tests and builds with it. The change was looked at in
   statusui's own PR. Nothing else in `uv.lock` moves this way.
 
 ## CSS

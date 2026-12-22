@@ -48,22 +48,29 @@ jobs:
           # drop pre-built ones before the cache is saved
           prune-cache: true
 
+      # A pin that can't move must not hold up the data: the build goes on with the
+      # old one, and the last job turns the run red. First, because it also brings
+      # the checkout up to main.
+      - name: Take the newest statusui
+        id: statusui
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          ESB_DATA_DIR: ${{ github.workspace }}/esb-data
+        run: |
+          git clone -q --depth 1 https://github.com/baz8080/statusui "$RUNNER_TEMP/statusui"
+          "$RUNNER_TEMP/statusui/scripts/take-statusui.sh" '
+            uv run python -m esb_outages rebuild
+            uv run python -m unittest discover -s tests -t .
+            uv run python -m esb_site --out out/site
+          '
+
       # Unlike the sibling water site, there is no database to carry between
       # runs: the raw JSONL is the source of truth and replaying it is the
       # tested code path, so the index is rebuilt from scratch every time.
       - name: Rebuild the database from the raw logs
         run: uv run python -m esb_outages --data-dir esb-data rebuild
-
-      # A pin that can't move must not hold up the data: the build goes on with the
-      # old one, and the last job turns the run red.
-      - name: Take the newest statusui
-        id: statusui
-        if: github.ref == 'refs/heads/main'
-        continue-on-error: true
-        timeout-minutes: 5
-        uses: baz8080/statusui/.github/actions/take-statusui@main
-        with:
-          test: ESB_DATA_DIR="$GITHUB_WORKSPACE/esb-data" uv run python -m unittest discover -s tests -t .
 
       - name: Build the site
         run: uv run python -m esb_site --data-dir esb-data --out out/site
