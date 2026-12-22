@@ -318,8 +318,8 @@ class TestThePage(AreaSiteCase):
         self.assertIn("1 fault and 0 planned power cuts", desc)
 
 
-# Enough of a page for the directory's search to run: one county, a row for each name, and a
-# search box that already holds the query, which the script filters on as it loads.
+# Enough of a page for the directory's search to run: one county and a row for each name.
+# The search box is already filled in, because the script filters as it loads.
 DIRECTORY_PAGE = """
 const rows = NAMES.map(name => ({ firstChild: { textContent: name }, hidden: false }));
 const county = { dataset: { county: "Dublin" }, querySelectorAll: () => rows };
