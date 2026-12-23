@@ -19,7 +19,7 @@ uv run python -m esb_site --data-dir <dir>              # build out/site/
 uv run scripts/check-site.sh                            # test and build the site on current data (statusui's CI runs this too)
 uv run --group dev ruff check
 uv run --group dev ruff format --check
-python3 tools/style_check.py                          # house style on changed lines
+python3 .house/style_check.py                         # house style on changed lines
 uv run python -m unittest discover -s tests -t .
 ```
 
