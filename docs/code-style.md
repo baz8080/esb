@@ -40,15 +40,9 @@ custom properties `--case`, `--rep` and `--tl` are layout estimates for
 
 ## What enforces them
 
-The edit hook is `.claude/hooks/after_edit.py`, and the style check is
-`tools/style_check.py`, which also refuses em dashes. Its blind spots:
-
-- CI skips a change that touches only Markdown, so an em dash in `notes/` is caught by
-  the edit hook alone.
-- In JavaScript it reads declarations, function parameters and block-bodied arrows by
-  pattern, not by parsing, so a one-letter name it does not expect there gets past it.
-- It refuses `x`, `y` and `z` too: it cannot tell a coordinate from another
-  one-letter name.
+The shared edit hook and style check. Here the check refuses an em dash in
+strings and Markdown too, not only in comments, and allows the names `ym` and `D`.
+Both are set in the house style's list of repos.
 
 Nothing formats JavaScript, HTML or CSS here. The page scripts are inline in the
 templates and the repo has no Node toolchain, so `.prettierrc.json` is unused and
