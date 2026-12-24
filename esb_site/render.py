@@ -23,17 +23,23 @@ from urllib.parse import quote
 import statusui
 
 from . import model
+from .privacy import PRIVACY_WORDS
 
 BASE_URL = "https://baz8080.github.io/esb"
-BUDGET_BYTES = 500 * 1024
 
 TEMPLATES = Path(__file__).parent
 SITE_HTML = TEMPLATES / "site.html"
 COUNTY_HTML = TEMPLATES / "county.html"
 AREAS_HTML = TEMPLATES / "areas.html"
-PRIVACY_HTML = TEMPLATES / "privacy.html"
 AREA_HTML = TEMPLATES / "area.html"
 SITE_CSS = TEMPLATES / "site.css"
+
+# How many folders below index.html a template's pages are written.
+TEMPLATE_DEPTH = {COUNTY_HTML: 1, AREA_HTML: 2}
+
+BEACON_MARKER = "<!--BEACON-->"
+# Public: it is in the source of every live page.
+ANALYTICS_TOKEN = "38aafde3cd5b407fbeda43cd3fc4a66c"
 
 # Neighbour links per area page: the reader's check of where else an outage
 # may be filed, since the pin is the fault and not everyone it cut off. Five
@@ -1063,8 +1069,34 @@ def area_page(county, name, pop, events, nearby, data):
 
 def _page(template, markers):
     """A template with the shared UI and this site's stylesheet inlined, then its markers."""
-    markers = dict(markers, **{"SITE-CSS": SITE_CSS.read_text(encoding="utf-8")})
-    return statusui.assemble(template.read_text(encoding="utf-8"), markers)
+    shared = {
+        "SITE-CSS": SITE_CSS.read_text(encoding="utf-8"),
+        "FOOTER": _footer_line(TEMPLATE_DEPTH.get(template, 0)),
+    }
+    return statusui.assemble(template.read_text(encoding="utf-8"), markers | shared)
+
+
+def _footer_line(depth=0):
+    return statusui.footer_line("https://github.com/baz8080/esb", "not affiliated with ESB Networks or the CRU.", depth)
+
+
+def _privacy_page():
+    return statusui.privacy_page(
+        PRIVACY_WORDS
+        | {
+            "CANONICAL": f"{BASE_URL}/privacy.html",
+            "SITE-CSS": SITE_CSS.read_text(encoding="utf-8"),
+            "BEACON": BEACON_MARKER,
+            "FOOTER": _footer_line(),
+        }
+    )
+
+
+def add_visit_counter(site_dir):
+    """Only the live build calls this, so a local or test build never counts a visit."""
+    for path in Path(site_dir).rglob("*.html"):
+        page = path.read_text(encoding="utf-8")
+        path.write_text(page.replace(BEACON_MARKER, statusui.beacon(ANALYTICS_TOKEN)), encoding="utf-8")
 
 
 def _inline_data(data):
@@ -1101,10 +1133,7 @@ def write(site_dir, outages, sa_index, now, until):
         ),
         encoding="utf-8",
     )
-    (site_dir / "privacy.html").write_text(
-        _page(PRIVACY_HTML, {"CANONICAL": f"{BASE_URL}/privacy.html"}),
-        encoding="utf-8",
-    )
+    (site_dir / "privacy.html").write_text(_privacy_page(), encoding="utf-8")
 
     for county in sa_index.counties:
         by_month = shard(by_county.get(county, []), months, until)
@@ -1154,7 +1183,7 @@ def write(site_dir, outages, sa_index, now, until):
 def size_report(site_dir):
     """What a reader downloads before they touch anything; printed on every build."""
     total, report = statusui.size_report(
-        site_dir, BUDGET_BYTES, "c", "county pages", extra=[("search.js", "on first keystroke")]
+        site_dir, statusui.INITIAL_BUDGET, "c", "county pages", extra=[("search.js", "on first keystroke")]
     )
     # outside the initial load but printed: a crawl surface going quietly
     # empty is invisible from the field

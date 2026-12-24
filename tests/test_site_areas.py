@@ -435,5 +435,22 @@ class TestThePrivacyPage(AreaSiteCase):
             self.assertTrue((path.parent / hrefs[0]).resolve().exists(), path)
 
 
+class TestTheVisitCounter(AreaSiteCase):
+    BEACON = "static.cloudflareinsights.com/beacon.min.js"
+
+    def pages(self):
+        return {path: path.read_text(encoding="utf-8") for path in self.out.rglob("*.html")}
+
+    def test_every_page_has_it_once_and_only_when_asked(self):
+        self.assertEqual([path for path, text in self.pages().items() if self.BEACON in text], [])
+        render.add_visit_counter(self.out)
+        self.assertEqual([path for path, text in self.pages().items() if text.count(self.BEACON) != 1], [])
+
+    def test_the_deploy_asks_for_it(self):
+        """Without the flag the site would publish and stop counting visits, with nothing to say so."""
+        workflow = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "pages.yml"
+        self.assertRegex(workflow.read_text(encoding="utf-8"), r"run: .*esb_site .*--live\n")
+
+
 if __name__ == "__main__":
     unittest.main()

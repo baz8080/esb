@@ -8,6 +8,8 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+import statusui
+
 from . import model, render
 
 DEFAULT_DATA_DIR = os.environ.get("ESB_DATA_DIR", "/var/lib/esb-outages")
@@ -29,6 +31,12 @@ def main(argv=None) -> int:
         default=None,
         help="override the build clock, as an ISO timestamp, UTC unless it carries an offset",
     )
+    parser.add_argument(
+        "--fail-over-budget",
+        action="store_true",
+        help="exit 1 when the initial load is over 500 KB",
+    )
+    parser.add_argument("--live", action="store_true", help="add the visit counter, for the published site only")
     args = parser.parse_args(argv)
 
     db_path = Path(args.data_dir) / "esb.db"
@@ -48,6 +56,8 @@ def main(argv=None) -> int:
         return 1
 
     render.write(args.out, outages, sa_index, now, until)
+    if args.live:
+        render.add_visit_counter(args.out)
 
     national = model.national_minutes_lost(outages, until)
     print(f"built {args.out} from {len(outages)} outages across {len(sa_index.counties)} counties")
@@ -67,9 +77,7 @@ def main(argv=None) -> int:
     )
     total, report = render.size_report(args.out)
     print(report)
-    if total > render.BUDGET_BYTES:
-        print("  WARNING: initial load is over the 500 KB budget", file=sys.stderr)
-    return 0
+    return statusui.budget_exit(total, statusui.INITIAL_BUDGET, args.fail_over_budget)
 
 
 if __name__ == "__main__":
