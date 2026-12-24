@@ -50,7 +50,7 @@ jobs:
         run: uv run python -m esb_outages --data-dir esb-data rebuild
 
       - name: Build the site
-        run: uv run python -m esb_site --data-dir esb-data --out out/site
+        run: uv run python -m esb_site --data-dir esb-data --out out/site --live
 
       - uses: actions/upload-pages-artifact@v5
         with:

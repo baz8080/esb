@@ -83,3 +83,8 @@ jobs:
         env:
           ESB_DATA_DIR: esb-data
         run: uv run python -m unittest discover -s tests -t . --verbose
+
+      # a deploy only warns, so growth never leaves stale data up
+      - name: Build the site within the page-weight budget
+        if: github.event_name == 'pull_request' && matrix.python == '3.14'
+        run: uv run python -m esb_site --data-dir esb-data --fail-over-budget

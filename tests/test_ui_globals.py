@@ -72,6 +72,4 @@ class TestUiGlobals(unittest.TestCase):
         text = (HERE / "esb_site" / "county.html").read_text()
         for marker in MARKERS:
             self.assertNotIn(marker, text)
-        # the analytics beacon is the one script tag left, and it is not ours
-        self.assertEqual(text.count("<script"), 1)
-        self.assertIn("cloudflareinsights", text)
+        self.assertNotIn("<script", text)

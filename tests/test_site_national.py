@@ -19,6 +19,8 @@ import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 
+import statusui
+
 from esb_site import model, render
 
 DATA_DIR = Path(os.environ.get("ESB_DATA_DIR", "data"))
@@ -214,8 +216,6 @@ class NationalCase(unittest.TestCase):
 class PayloadCase(unittest.TestCase):
     """The 500 KB budget, enforced rather than hoped for."""
 
-    BUDGET = 500 * 1024
-
     @classmethod
     def setUpClass(cls):
         index = model.SmallAreaIndex.load()
@@ -232,7 +232,7 @@ class PayloadCase(unittest.TestCase):
 
     def test_initial_load_is_inside_the_budget(self):
         total, report = render.size_report(self.dir)
-        self.assertLess(total, self.BUDGET, f"\n{report}")
+        self.assertLess(total, statusui.INITIAL_BUDGET, f"\n{report}")
 
     def test_the_budget_counts_the_payload_because_it_is_in_the_page(self):
         self.assertFalse((self.dir / "data.js").exists())
