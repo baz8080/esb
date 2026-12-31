@@ -227,7 +227,7 @@ def _county_stats(sa_index, months, by_county, now, until):
 
 
 def _national_stats(months, until, outages):
-    """{ym: row} for the whole country, judged by the same gates as a county."""
+    """{ym: row} for the whole country, measured the way a county is, with no grade."""
     national = {}
     for ym in months:
         lo, hi = model.observed_window(ym, until)
