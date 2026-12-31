@@ -47,8 +47,6 @@ PARTIAL_FAILURE_MIN = 3
 EMPTY_RUNS_BEFORE_ALERT = 6
 EMPTY_RUNS_BETWEEN_ALERTS = 48
 EMPTY_FEED_STATUS = "empty_feed"
-PARTIAL_STATUS = "partial"
-SCHEMA_DRIFT_STATUS = "schema_drift"
 
 
 @contextlib.contextmanager
@@ -212,20 +210,21 @@ def _run(data_dir: Path, client: EsbClient, delay_ms: int, deadline: float) -> i
         return _collect(store, client, delay_ms, stop, deadline)
 
 
-def _empty_alarm_due(earlier_statuses: list[str | None]) -> bool:
-    """Whether an empty run should alert, given the statuses of the empty runs before it, newest first."""
-    if len(earlier_statuses) + 1 < EMPTY_RUNS_BEFORE_ALERT:
+def _empty_alarm_due(earlier_empty_statuses: list[str | None]) -> bool:
+    """Whether an empty run should alert. The statuses are those of the empty runs before it, newest first."""
+    # This run counts as one more, in both tests.
+    if len(earlier_empty_statuses) + 1 < EMPTY_RUNS_BEFORE_ALERT:
         return False
     # Not a test for the sixth run exactly: a rebuild can add a run that
     # crashed, which would carry the count past it.
-    return EMPTY_FEED_STATUS not in earlier_statuses[: EMPTY_RUNS_BETWEEN_ALERTS - 1]
+    return EMPTY_FEED_STATUS not in earlier_empty_statuses[: EMPTY_RUNS_BETWEEN_ALERTS - 1]
 
 
 def _run_status(partial, drift, unstarted_fetches, empty_alarm):
     if partial:
-        status, code = PARTIAL_STATUS, alert.EXIT_PARTIAL
+        status, code = "partial", alert.EXIT_PARTIAL
     elif drift:
-        status, code = SCHEMA_DRIFT_STATUS, alert.EXIT_SCHEMA_DRIFT
+        status, code = "schema_drift", alert.EXIT_SCHEMA_DRIFT
     elif unstarted_fetches:
         # Told to stop with work undone. Not an alarm: the list is on disk,
         # what was fetched is committed, and the next run takes the rest first.
@@ -237,20 +236,25 @@ def _run_status(partial, drift, unstarted_fetches, empty_alarm):
     return status, code
 
 
-def _record_failed_list(
-    store: Store, run_id: str, started_at: str, *, list_status: int, status: str, exit_code: int, error: Exception
-) -> None:
-    """Log and record a run that ended at the list."""
+def _record_failed_list(store: Store, client: EsbClient, run_id: str, started_at: str, error: Exception) -> int:
+    """Record a run whose list fetch failed, send the alert and return the exit code."""
+    if isinstance(error, AuthError):
+        list_status, status, code = 401, "auth_error", alert.EXIT_AUTH
+        message = alert.auth_banner(client.masked_key, str(error))
+    else:
+        list_status, status, code = 0, "unreachable", alert.EXIT_UNREACHABLE
+        message = alert.unreachable_banner(str(error))
     store.write_run_raw(run_id, started_at, list_status, None, status=status)
     store.finish_run(
         run_id=run_id,
         started_at_utc=started_at,
         finished_at_utc=utc_now_iso(),
         status=status,
-        exit_code=exit_code,
+        exit_code=code,
         n_errors=1,
         error_summary=str(error),
     )
+    return alert.fail(message, code)
 
 
 @dataclass
@@ -340,22 +344,8 @@ def _collect(store: Store, client: EsbClient, delay_ms: int, stop: list, deadlin
     # --- list -------------------------------------------------------------
     try:
         list_body = client.get_outage_list()
-    except AuthError as error:
-        _record_failed_list(
-            store, run_id, started_at, list_status=401, status="auth_error", exit_code=alert.EXIT_AUTH, error=error
-        )
-        return alert.fail(alert.auth_banner(client.masked_key, str(error)), alert.EXIT_AUTH)
-    except (TransientError, ApiError, NotFound) as error:
-        _record_failed_list(
-            store,
-            run_id,
-            started_at,
-            list_status=0,
-            status="unreachable",
-            exit_code=alert.EXIT_UNREACHABLE,
-            error=error,
-        )
-        return alert.fail(alert.unreachable_banner(str(error)), alert.EXIT_UNREACHABLE)
+    except (AuthError, TransientError, ApiError, NotFound) as error:
+        return _record_failed_list(store, client, run_id, started_at, error)
 
     # Durability point: the list is on disk before anything else happens.
     store.write_run_raw(run_id, started_at, 200, list_body)
@@ -430,13 +420,13 @@ def _record_outcome(store: Store, client: EsbClient, run: _StartedRun, tally: _D
         + (f", cut short with {unstarted_fetches} left for the next run" if unstarted_fetches else "")
     )
 
-    if status == PARTIAL_STATUS:
+    if code == alert.EXIT_PARTIAL:
         return alert.fail(alert.partial_banner(failed, attempted, errors), code)
-    if status == SCHEMA_DRIFT_STATUS:
+    if code == alert.EXIT_SCHEMA_DRIFT:
         # Deduplicated: one changed field would otherwise report once per outage.
         unique = sorted({d.split(": ", 1)[-1] for d in drift})
         return alert.fail(alert.schema_banner(unique), code)
-    if status == EMPTY_FEED_STATUS:
+    if code == alert.EXIT_EMPTY_FEED:
         return alert.fail(alert.empty_feed_banner(len(earlier_empty_statuses) + 1), code)
     return code
 

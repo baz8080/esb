@@ -104,6 +104,13 @@ class TestFailurePaths(PollTestCase):
         client = FakeClient(list_error=TransientError("connection refused"))
         self.assertEqual(self.poll(client), alert.EXIT_UNREACHABLE)
 
+    def test_a_failed_list_alerts_with_the_banner_for_its_cause(self):
+        self.poll(FakeClient(list_error=AuthError("401 rejected")))
+        self.assertIn("KEY REJECTED", self.err)
+        self.poll(FakeClient(list_error=TransientError("connection refused")))
+        self.assertIn("API UNREACHABLE", self.err)
+        self.assertNotIn("KEY REJECTED", self.err)
+
     def test_a_404_on_the_list_is_unreachable_not_a_crash(self):
         client = FakeClient(list_error=NotFound("404 for /outages"))
         self.assertEqual(self.poll(client), alert.EXIT_UNREACHABLE)
@@ -129,7 +136,7 @@ class TestFailurePaths(PollTestCase):
         self.assertEqual(row["status"], "auth_error")
         self.assertEqual(row["exit_code"], alert.EXIT_AUTH)
 
-    def test_a_run_that_ended_at_the_list_is_in_the_raw_log_with_its_status(self):
+    def test_a_run_that_failed_at_the_list_is_in_the_raw_log_with_its_status(self):
         self.poll(FakeClient(list_error=AuthError("401 rejected")))
         self.poll(FakeClient(list_error=TransientError("connection refused")))
         with self.store() as store:
