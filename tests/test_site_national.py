@@ -118,9 +118,9 @@ class NationalCase(unittest.TestCase):
         concluding the network fell over.
         """
         judged = [o for o in self.faults if self.lo <= o.start < self.hi and not o.ongoing]
-        seen = sum(o.customers for o in judged)
-        within = sum(o.customers for o in judged if o.minutes / 60.0 <= model.CHARTER_TARGET_HOURS)
-        share = 100.0 * within / seen
+        judged_customers = sum(o.customers for o in judged)
+        within_customers = sum(o.customers for o in judged if o.minutes / 60.0 <= model.CHARTER_TARGET_HOURS)
+        share = 100.0 * within_customers / judged_customers
         self.assertGreater(share, 75.0, f"{share:.1f}% back inside 4h")
         self.assertLessEqual(share, 100.0)
 

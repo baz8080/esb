@@ -1624,9 +1624,9 @@ class TestDublinDisplay(SiteModelCase):
         # "so far" belongs to the newest listed month only, and only once data reaches it
         self.assertIn("var partial = curMonth === D.months[D.months.length - 1] && !noDataYet(curMonth)", page)
         for surface in (
-            '(none ? "no data yet" :',  # national headline
+            '(isAwaitingData ? "no data yet" :',  # national headline
             'esc(noDataYet(curMonth) ? "–" : value)',  # national and county tiles
-            '(none ? "–" : monthStats ? monthStats.faults : 0)',  # county rows
+            '(isAwaitingData ? "–" : monthStats ? monthStats.faults : 0)',  # county rows
             '"No data yet for " + monthLabelLong(curMonth)',  # county list
             'if (noDataYet(ym)) return "There is no data yet for "',  # gate sentence
         ):

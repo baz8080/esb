@@ -236,8 +236,10 @@ def _national_stats(months, until, outages):
         # Same gate as county_month: an outage still out has no restoration to
         # judge, and its elapsed time would score as a fast one.
         judged = [outage for outage in faults if lo <= outage.start < hi and not outage.ongoing]
-        seen = sum(outage.customers for outage in judged)
-        within = sum(outage.customers for outage in judged if outage.minutes / 60.0 <= model.CHARTER_TARGET_HOURS)
+        judged_customers = sum(outage.customers for outage in judged)
+        within_customers = sum(
+            outage.customers for outage in judged if outage.minutes / 60.0 <= model.CHARTER_TARGET_HOURS
+        )
         est_kept, estimates = model.estimate_share(judged)
         national[ym] = NationalMonth(
             round(model.national_minutes_lost(outages, until, ym, annualised=False), 1),
@@ -245,7 +247,7 @@ def _national_stats(months, until, outages):
             model.event_count(live) - model.event_count(faults),
             sum(outage.customers for outage in faults),
             round(sum(outage.customer_minutes_lost(lo, hi) for outage in faults) / 60.0, 1),
-            None if not seen else round(100.0 * within / seen, 1),
+            None if not judged_customers else round(100.0 * within_customers / judged_customers, 1),
             None if est_kept is None else round(est_kept, 1),
             estimates,
         )
@@ -634,11 +636,11 @@ def _county_cases(by_month, months):
     A shard files an outage under every month it overlaps, so flattening one
     without this would list a fault that ran past midnight on the 31st twice.
     """
-    seen, cases = set(), []
+    added_ids, cases = set(), []
     for ym in reversed(months):
         for record in by_month.get(ym, []):
-            if record.id not in seen:
-                seen.add(record.id)
+            if record.id not in added_ids:
+                added_ids.add(record.id)
                 cases.append(record)
     # by start rather than by the month it was filed under, so the boundary
     # spanners sit where a reader looking for them expects
@@ -994,9 +996,9 @@ def nearby_areas(index, sa_index):
     for _county, code, _name in pages:
         centre = sa_index.centroids[code]
         out[code] = sorted(
-            (model.km(*centre, *sa_index.centroids[other]), other_code, other_name)
-            for other_code, other, other_name in pages
-            if other != code
+            (model.km(*centre, *sa_index.centroids[other_code]), other_county, other_name)
+            for other_county, other_code, other_name in pages
+            if other_code != code
         )[:NEARBY_AREAS]
     return out
 

@@ -219,12 +219,12 @@ def _empty_alarm_due(streak: list[str | None]) -> bool:
     return EMPTY_FEED_STATUS not in streak[:EMPTY_RUNS_BETWEEN_ALERTS]
 
 
-def _run_status(partial, drift, left, empty_alarm):
+def _run_status(partial, drift, unstarted_fetches, empty_alarm):
     if partial:
         status, code = "partial", alert.EXIT_PARTIAL
     elif drift:
         status, code = "schema_drift", alert.EXIT_SCHEMA_DRIFT
-    elif left:
+    elif unstarted_fetches:
         # Told to stop with work undone. Not an alarm: the list is on disk,
         # what was fetched is committed, and the next run takes the rest first.
         status, code = "cut_short", alert.EXIT_OK
@@ -266,7 +266,7 @@ def _fetch_list(store: Store, client: EsbClient, run_id: str, started_at: str) -
 
 
 @dataclass
-class _Run:
+class _StartedRun:
     id: str
     started_at: str
     n_listed: int
@@ -370,11 +370,11 @@ def _collect(store: Store, client: EsbClient, delay_ms: int, stop: list, deadlin
 
     # --- details ----------------------------------------------------------
     tally = _fetch_details(store, client, run_id, todo, drift, delay_ms=delay_ms, stop=stop, deadline=deadline)
-    run = _Run(run_id, started_at, len(listed_ids), skipped, len(todo))
+    run = _StartedRun(run_id, started_at, len(listed_ids), skipped, len(todo))
     return _record_outcome(store, client, run, tally, drift)
 
 
-def _record_rejected_key(store: Store, client: EsbClient, run: _Run, tally: _DetailTally) -> int:
+def _record_rejected_key(store: Store, client: EsbClient, run: _StartedRun, tally: _DetailTally) -> int:
     """The key died mid-run: recorded with the errors before it, and no more fetches."""
     store.finish_run(
         run_id=run.id,
@@ -391,7 +391,7 @@ def _record_rejected_key(store: Store, client: EsbClient, run: _Run, tally: _Det
     return alert.fail(alert.auth_banner(client.masked_key, str(tally.auth_error)), alert.EXIT_AUTH)
 
 
-def _record_outcome(store: Store, client: EsbClient, run: _Run, tally: _DetailTally, drift: list[str]) -> int:
+def _record_outcome(store: Store, client: EsbClient, run: _StartedRun, tally: _DetailTally, drift: list[str]) -> int:
     """Record how the run went, print its summary and return its exit code."""
     if tally.auth_error is not None:
         return _record_rejected_key(store, client, run, tally)
@@ -399,12 +399,12 @@ def _record_outcome(store: Store, client: EsbClient, run: _Run, tally: _DetailTa
     fetched, purged, errors = tally.fetched, tally.purged, tally.errors
     attempted = tally.begun - purged
     failed = len(errors)
-    left = run.n_todo - tally.begun
+    unstarted_fetches = run.n_todo - tally.begun
     partial = attempted > 0 and failed >= PARTIAL_FAILURE_MIN and failed / attempted > PARTIAL_FAILURE_THRESHOLD
 
     # This run leads the streak with no status yet: the streak decides it.
-    streak = [None, *store.empty_streak()] if run.n_listed == 0 else []
-    status, code = _run_status(partial, drift, left, _empty_alarm_due(streak))
+    streak = [None, *store.empty_run_statuses()] if run.n_listed == 0 else []
+    status, code = _run_status(partial, drift, unstarted_fetches, _empty_alarm_due(streak))
 
     store.finish_run(
         run_id=run.id,
@@ -423,7 +423,7 @@ def _record_outcome(store: Store, client: EsbClient, run: _Run, tally: _DetailTa
     print(
         f"run {run.started_at}: {run.n_listed} listed, {fetched} fetched, "
         f"{run.n_skipped} cached, {purged} purged, {failed} failed"
-        + (f", cut short with {left} left for the next run" if left else "")
+        + (f", cut short with {unstarted_fetches} left for the next run" if unstarted_fetches else "")
     )
 
     if partial:

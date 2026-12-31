@@ -317,18 +317,18 @@ function ungradedReason(ym, faults) {
 // a phone cannot open.
 function ungradedNote(rows, ym) {
   if (dayGateReason(ym)) return "";
-  var few = 0, none = 0;
+  var fewFaultsCount = 0, noneRestoredCount = 0;
   rows.forEach(function (row) {
     if (row.stats && row.stats.grade) return;
-    if (!row.stats || row.stats.faults < MIN_FAULTS) few++; else none++;
+    if (!row.stats || row.stats.faults < MIN_FAULTS) fewFaultsCount++; else noneRestoredCount++;
   });
-  var ungraded = few + none;
-  if (!ungraded) return "";
-  var lead = (ungraded === 1 ? "One county is" : ungraded + " counties are") +
+  var ungradedCount = fewFaultsCount + noneRestoredCount;
+  if (!ungradedCount) return "";
+  var lead = (ungradedCount === 1 ? "One county is" : ungradedCount + " counties are") +
     " not graded in " + monthLabelLong(ym) + ": ";
-  if (!none) return lead + "too few faults to grade fairly.";
-  if (!few) return lead + "no fault that started in it has been restored yet.";
-  return lead + few + " with too few faults, and " + none +
+  if (!noneRestoredCount) return lead + "too few faults to grade fairly.";
+  if (!fewFaultsCount) return lead + "no fault that started in it has been restored yet.";
+  return lead + fewFaultsCount + " with too few faults, and " + noneRestoredCount +
     " where no fault that started in it has been restored yet.";
 }
 
@@ -359,7 +359,7 @@ function renderOverview() {
   });
   rows.sort(function (a, b) { return a.name.localeCompare(b.name); });
 
-  var none = noDataYet(curMonth);
+  var isAwaitingData = noDataYet(curMonth);
   document.getElementById("list").innerHTML = rows.map(function (row) {
     var monthStats = row.stats, grade = monthStats ? monthStats.grade : null;
     return '<div class="place"><div class="row" data-county="' + esc(row.name) + '">' +
@@ -367,8 +367,8 @@ function renderOverview() {
         '<a href="c/' + slug(row.name) + '.html" onclick="event.preventDefault()">' + esc(row.name) + "</a></div>" +
       '<div class="bar">' + bar(monthStats ? monthStats.cells : "", curMonth) + "</div>" +
       '<div class="stats"><div class="counts">' +
-        "<b>" + (none ? "–" : monthStats ? monthStats.faults : 0) + "</b><span>faults</span>" +
-        "<b>" + (none ? "–" : monthStats ? monthStats.planned : 0) + "</b><span>planned</span></div>" +
+        "<b>" + (isAwaitingData ? "–" : monthStats ? monthStats.faults : 0) + "</b><span>faults</span>" +
+        "<b>" + (isAwaitingData ? "–" : monthStats ? monthStats.planned : 0) + "</b><span>planned</span></div>" +
         '<div class="cml"><b>' + percent(monthStats && monthStats.within) +
           "</b><br>restored in 4h</div>" +
       '</div><span class="chev">›</span>' +
@@ -381,10 +381,11 @@ function renderOverview() {
   // listed month, and one the data has reached
   var partial = curMonth === D.months[D.months.length - 1] && !noDataYet(curMonth) &&
     D.observed_month === curMonth;
-  var ungraded = ungradedNote(rows, curMonth);
+  var ungradedText = ungradedNote(rows, curMonth);
   document.getElementById("natline").innerHTML =
     "<strong>" + monthLabelLong(curMonth) + (partial ? " so far" : "") + ":</strong> " +
-    (none ? "no data yet" : plural(national.faults, "fault") + " and " + plural(national.planned, "planned outage"));
+    (isAwaitingData ? "no data yet" :
+      plural(national.faults, "fault") + " and " + plural(national.planned, "planned outage"));
 
   document.getElementById("basis").innerHTML =
     "Counties are graded on ESB Networks' own published aim: <b>supply restored within " +
@@ -393,7 +394,7 @@ function renderOverview() {
       " Nationally " + (partial ? "this month" : "in " + monthLabelLong(curMonth)) +
       ": <b>" + within + "%</b>.") +
     (dayGateReason(curMonth) ? " <b>" + esc(dayGateReason(curMonth)) + ".</b>" : "") +
-    (ungraded ? " <b>" + esc(ungraded) + "</b>" : "") +
+    (ungradedText ? " <b>" + esc(ungradedText) + "</b>" : "") +
     // one hover cue above the list, not a placeholder in every strip
     ' <span class="hoverhint">Hover a day in a bar for its detail.</span>';
 
@@ -473,7 +474,7 @@ function renderCounty() {
 
 function caseHtml(row) {
   var record = named(CASE, row);
-  var planned = record.planned, ups = record.updates;
+  var planned = record.planned, updates = record.updates;
   var chain = record.chain && record.chain.length ? named(CHAIN, record.chain) : null;
   var dur = record.end && record.start
     ? (new Date(record.end + "Z") - new Date(record.start + "Z")) / 3600000 : null;
@@ -492,7 +493,7 @@ function caseHtml(row) {
       ? '<div class="repeat">Repeat fault - outage ' + chain.position + " of " + chain.total +
         " at this location in quick succession</div>"
       : "") +
-    updateList(ups, planned) + "</div>";
+    updateList(updates, planned) + "</div>";
 }
 
 var ROW_LABEL = {
@@ -517,24 +518,24 @@ function updateLine(row, key, planned) {
     bits.join(" · ") + "</li>";
 }
 
-function updateList(ups, planned) {
+function updateList(updates, planned) {
   // Two rows are the reported start and end, which the summary line already
   // states; the timeline earns its place only when something happened between
   // them. That is 7% of outages.
-  if (!ups || ups.length <= 2) return "";
+  if (!updates || updates.length <= 2) return "";
   // Every row is shown inline unless there are more than three: 98% of outages
   // have three or fewer, so the disclosure is a genuine exception rather than a
   // default that hides the story.
-  if (ups.length <= 3) {
-    return '<ul class="tl">' + ups.map(function (update, i) {
-      return updateLine(update, i === 0 || i === ups.length - 1, planned);
+  if (updates.length <= 3) {
+    return '<ul class="tl">' + updates.map(function (update, index) {
+      return updateLine(update, index === 0 || index === updates.length - 1, planned);
     }).join("") + "</ul>";
   }
-  var mid = ups.slice(1, -1);
-  return '<ul class="tl">' + updateLine(ups[0], true, planned) +
+  var mid = updates.slice(1, -1);
+  return '<ul class="tl">' + updateLine(updates[0], true, planned) +
     '<li><details><summary>' + mid.length + " further update" + (mid.length === 1 ? "" : "s") +
     "</summary><ul>" + mid.map(function (u) { return updateLine(u, false, planned); }).join("") +
-    "</ul></details></li>" + updateLine(ups[ups.length - 1], true, planned) + "</ul>";
+    "</ul></details></li>" + updateLine(updates[updates.length - 1], true, planned) + "</ul>";
 }
 
 /* --- county shard loading ------------------------------------------------ */

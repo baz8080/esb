@@ -107,7 +107,7 @@ All three grade A-F. The difference is the denominator. uisce divides by
 `pop * period_s` and lifts by `observed` days: **time**, which accrues whether or
 not anything happens, so their denominator is always full-size for the window
 being measured and a two-day answer is a complete two-day fact. This site divides
-by `judged`, the customers that a fault actually reached. That is a **sample**,
+by `judged_customers`, the customers that a fault actually reached. That is a **sample**,
 not a census: its size is whatever the weather delivered, and with zero faults it
 is not 100% but `None`, undefined. A measure that only exists once enough has
 gone wrong is a measure that needs a small-sample floor. Theirs is at its most
