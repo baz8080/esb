@@ -269,20 +269,22 @@ class TestBackupUnit(unittest.TestCase):
 
 
 class TestWrapper(unittest.TestCase):
-    """esb-wrapper.sh with stand-ins for id and sudo that record what sudo got."""
+    """esb-wrapper.sh with stand-ins for id and runuser that record what runuser got."""
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.bin = Path(self._tmp.name)
         (self.bin / "id").write_text("#!/bin/sh\necho 0\n")
-        (self.bin / "sudo").write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$RECORD.argv"\nenv > "$RECORD.env"\n')
-        for name in ("id", "sudo"):
+        (self.bin / "runuser").write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$RECORD.argv"\nenv > "$RECORD.env"\n')
+        # sudo logs every setting it is handed, so a wrapper that calls it fails here.
+        (self.bin / "sudo").write_text("#!/bin/sh\nexit 1\n")
+        for name in ("id", "runuser", "sudo"):
             (self.bin / name).chmod(0o755)
 
     def tearDown(self):
         self._tmp.cleanup()
 
-    def test_secrets_reach_sudo_in_the_environment_not_its_command_line(self):
+    def test_secrets_reach_the_collector_in_the_environment_and_never_through_sudo(self):
         secrets = {
             "ESB_ALERT_WEBHOOK": "https://ntfy.sh/secret-topic",
             "ESB_HEARTBEAT_URL": "https://hc-ping.com/secret-uuid",
@@ -304,10 +306,8 @@ class TestWrapper(unittest.TestCase):
         argv = Path(f"{record}.argv").read_text()
         self.assertNotIn("secret", argv)
         self.assertIn("stats", argv.splitlines())
-        [preserved] = [a for a in argv.splitlines() if a.startswith("--preserve-env=")]
         passed = Path(f"{record}.env").read_text().splitlines()
         for name, value in secrets.items():
-            self.assertIn(name, preserved)
             self.assertIn(f"{name}={value}", passed)
 
 
