@@ -117,10 +117,7 @@ class NationalCase(unittest.TestCase):
         this ever reads far below the band, suspect the duration model before
         concluding the network fell over.
         """
-        judged = [o for o in self.faults if self.lo <= o.start < self.hi and not o.ongoing]
-        judged_customers = sum(o.customers for o in judged)
-        within_customers = sum(o.customers for o in judged if o.minutes / 60.0 <= model.CHARTER_TARGET_HOURS)
-        share = 100.0 * within_customers / judged_customers
+        share = model.charter_share(model.judged_faults(self.faults, self.lo, self.hi))
         self.assertGreater(share, 75.0, f"{share:.1f}% back inside 4h")
         self.assertLessEqual(share, 100.0)
 

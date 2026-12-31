@@ -947,6 +947,34 @@ class TestJudgedInTheMonthItStarted(SiteModelCase):
         self.assertEqual(national["2026-08"].within, 0.0)
         self.assertIsNone(national["2026-09"].within)
 
+    def test_a_fault_past_24_hours_counts_in_the_month_it_began(self):
+        self.observe(
+            detail("1", outageType="Restored", startTime="31/08/2026 10:00", restoreTime="01/09/2026 16:00"),
+            datetime(2026, 9, 1, 15, 30, tzinfo=UTC),
+        )
+        now = datetime(2026, 9, 10, 6, tzinfo=UTC)
+        self.poll(now)
+        outages, _, index = self.load(now)
+        august = self.month(outages, index, "2026-08", now)
+        september = self.month(outages, index, "2026-09", now)
+        self.assertEqual((august["over_compensation"], september["over_compensation"]), (1, 0))
+
+    def test_the_national_share_is_rounded_to_one_decimal(self):
+        restores = (
+            ("1", "10/08/2026 08:00", "10/08/2026 09:00"),
+            ("2", "10/08/2026 12:00", "10/08/2026 13:00"),
+            ("3", "11/08/2026 08:00", "11/08/2026 20:00"),
+        )
+        now = datetime(2026, 8, 12, 6, tzinfo=UTC)
+        for outage_id, start, restore in restores:
+            body = detail(outage_id, outageType="Restored", numCustAffected=100, startTime=start, restoreTime=restore)
+            self.observe(body, now)
+        self.poll(now)
+        outages, _, index = self.load(now)
+        self.assertAlmostEqual(self.month(outages, index, "2026-08", now)["within"], 200 / 3)
+        national = render.build(outages, index, now, self.until)[0]["national"]
+        self.assertEqual(national["2026-08"].within, 66.7)
+
 
 class TestShardMonths(SiteModelCase):
     """The list under a month and the tiles above it count the same outages."""

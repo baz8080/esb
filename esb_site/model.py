@@ -250,6 +250,24 @@ def estimate_share(outages):
     return 100.0 * sum(kept) / len(kept), len(kept)
 
 
+def judged_faults(faults, lo, hi):
+    """The faults the charter measure judges: those that started in the window and are restored.
+
+    A fault is judged in the month it started, however long it ran. One still
+    out has no restoration to judge, and its elapsed time would score as a fast one.
+    """
+    return [outage for outage in faults if lo <= outage.start < hi and not outage.ongoing]
+
+
+def charter_share(judged):
+    """Percentage of the judged faults' customers restored within the charter's four hours. None with no customers."""
+    judged_customers = sum(outage.customers for outage in judged)
+    if not judged_customers:
+        return None
+    within_customers = sum(outage.customers for outage in judged if outage.minutes / 60.0 <= CHARTER_TARGET_HOURS)
+    return 100.0 * within_customers / judged_customers
+
+
 def day_bucket(fault_minutes_per_customer, has_planned):
     if fault_minutes_per_customer > 0:
         for ceiling, code in DAY_BUCKETS:
@@ -1008,11 +1026,8 @@ def county_month(outages, county, customers, ym, now, until):
     fault_customer_minutes_lost = 0.0
     faults = planned = 0
     customers_hit = 0
-    # The charter measure judges a fault in the month it started, however long
-    # it ran, and never one still out: that has no restoration to judge.
-    judged_customers = within_customers = 0
     over_compensation = 0
-    judged = []
+    county_faults = []
     per_day_fault = defaultdict(float)
     per_day_planned = set()
 
@@ -1025,19 +1040,13 @@ def county_month(outages, county, customers, ym, now, until):
             planned += 1
         else:
             faults += 1
+            county_faults.append(outage)
             fault_customer_minutes_lost += outage.customer_minutes_lost(lo, hi)
             customers_hit += outage.customers
-            if lo <= outage.start < hi:
-                hours = outage.minutes / 60.0
-                # Past 24 hours is true of an outage still out there: the clock
-                # it has already run is a lower bound, so this one still counts.
-                if hours > CHARTER_COMPENSATION_HOURS:
-                    over_compensation += 1
-                if not outage.ongoing:
-                    judged.append(outage)
-                    judged_customers += outage.customers
-                    if hours <= CHARTER_TARGET_HOURS:
-                        within_customers += outage.customers
+            # Past 24 hours is true of an outage still out there: the clock
+            # it has already run is a lower bound, so this one still counts.
+            if lo <= outage.start < hi and outage.minutes / 60.0 > CHARTER_COMPENSATION_HOURS:
+                over_compensation += 1
 
         _spread_over_days(outage, lo, hi, per_day_fault, per_day_planned)
 
@@ -1045,7 +1054,8 @@ def county_month(outages, county, customers, ym, now, until):
     annualised = minutes_lost * MINUTES_PER_YEAR / observed_minutes
     cells = _day_cells(ym, now, until, customers, per_day_fault, per_day_planned)
 
-    within = 100.0 * within_customers / judged_customers if judged_customers else None
+    judged = judged_faults(county_faults, lo, hi)
+    within = charter_share(judged)
     est_kept, estimates = estimate_share(judged)
     # Through `days_gate` so the letter and the sentence explaining its
     # absence cannot disagree.
