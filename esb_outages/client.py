@@ -34,6 +34,8 @@ USER_AGENT = (
 DEFAULT_TIMEOUT = 15.0
 DEFAULT_RETRIES = 3
 ERROR_BODY_CHARS = 200
+# A 429's Retry-After is honoured up to this. A run can't wait longer, so past it the call fails.
+MAX_RETRY_AFTER_S = 30.0
 
 
 class EsbError(Exception):
@@ -56,7 +58,15 @@ class NotFound(EsbError):
 
 
 class TransientError(EsbError):
-    """Network failure, timeout, or 5xx. Retried with backoff."""
+    """Network failure, timeout, 429 or 5xx. Retried with backoff."""
+
+
+class RateLimited(TransientError):
+    """HTTP 429. `retry_after_s` is the wait the server asked for, where it named one in seconds."""
+
+    def __init__(self, message: str, retry_after_s: float | None = None):
+        super().__init__(message)
+        self.retry_after_s = retry_after_s
 
 
 class ApiError(EsbError):
@@ -74,6 +84,25 @@ def _decode(raw: bytes, headers) -> str:
     if "gzip" in encoding:
         raw = gzip.decompress(raw)
     return raw.decode("utf-8")
+
+
+def _retry_after_seconds(headers) -> float | None:
+    """Retry-After as seconds. Its date form reads as no answer, and the backoff applies."""
+    value = ((headers or {}).get("Retry-After") or "").strip()
+    return float(value) if value.isdecimal() else None
+
+
+def _seconds_before_retry(error: TransientError, attempt: int) -> float | None:
+    """How long to wait before the next attempt, or None when the server asked for too long."""
+    # Jitter so a NAS rebooting mid-incident doesn't sync up with
+    # any other client retrying against the same endpoint.
+    backoff = 2**attempt + random.random()
+    asked = error.retry_after_s if isinstance(error, RateLimited) else None
+    if asked is None:
+        return backoff
+    if asked > MAX_RETRY_AFTER_S:
+        return None
+    return max(backoff, asked)
 
 
 class EsbClient:
@@ -126,6 +155,8 @@ class EsbClient:
                 raise AuthError(f"401 rejected key {self.masked_key}: {body}") from exc
             if exc.code == 404:
                 raise NotFound(f"404 for {url}") from exc
+            if exc.code == 429:
+                raise RateLimited(f"429 from {url}: {body}", _retry_after_seconds(exc.headers)) from exc
             if exc.code >= 500:
                 raise TransientError(f"{exc.code} from {url}: {body}") from exc
             raise ApiError(f"{exc.code} from {url}: {body}") from exc
@@ -147,10 +178,11 @@ class EsbClient:
                 return json.loads(self._request(url))
             except TransientError as exc:
                 last = exc
+                wait = _seconds_before_retry(exc, attempt)
+                if wait is None:
+                    break
                 if attempt < self.retries - 1:
-                    # Jitter so a NAS rebooting mid-incident doesn't sync up with
-                    # any other client retrying against the same endpoint.
-                    self._sleep(2**attempt + random.random())
+                    self._sleep(wait)
             except json.JSONDecodeError as exc:
                 raise ApiError(f"malformed JSON from {url}: {exc}") from exc
         raise last  # type: ignore[misc]
