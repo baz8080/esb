@@ -17,11 +17,14 @@ DEFAULT_DATA_DIR = os.environ.get("ESB_DATA_DIR", "/var/lib/esb-outages")
 
 
 def _human_bytes(size: int) -> str:
-    for unit in ("B", "KiB", "MiB", "GiB"):
-        if size < 1024 or unit == "GiB":
-            return f"{size:.1f} {unit}" if unit != "B" else f"{size} B"
-        size /= 1024.0
-    return f"{size:.1f} GiB"
+    if size < 1024:
+        return f"{size} B"
+    scaled = float(size)
+    for unit in ("KiB", "MiB"):
+        scaled /= 1024.0
+        if scaled < 1024:
+            return f"{scaled:.1f} {unit}"
+    return f"{scaled / 1024.0:.1f} GiB"
 
 
 def cmd_stats(args) -> int:
