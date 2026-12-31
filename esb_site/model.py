@@ -600,14 +600,14 @@ def _first_estimate(row, rows_changes, start):
     The same sanity rule as `est`: one before the start is not an estimate.
     """
     changes = [change for change in rows_changes if change["field"] == "est_restore_time_utc"]
-    sightings = [
+    estimate_history = [
         (
             parse_utc(row["first_seen_utc"]),
             changes[0]["old_value"] if changes else row["est_restore_time_utc"],
         )
     ]
-    sightings += [(parse_utc(change["observed_at_utc"]), change["new_value"]) for change in changes]
-    for at, value in sightings:
+    estimate_history += [(parse_utc(change["observed_at_utc"]), change["new_value"]) for change in changes]
+    for at, value in estimate_history:
         est = parse_utc(value)
         if est and est > start:
             return at, est

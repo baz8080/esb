@@ -636,11 +636,11 @@ def _county_cases(by_month, months):
     A shard files an outage under every month it overlaps, so flattening one
     without this would list a fault that ran past midnight on the 31st twice.
     """
-    listed_ids, cases = set(), []
+    added_ids, cases = set(), []
     for ym in reversed(months):
         for record in by_month.get(ym, []):
-            if record.id not in listed_ids:
-                listed_ids.add(record.id)
+            if record.id not in added_ids:
+                added_ids.add(record.id)
                 cases.append(record)
     # by start rather than by the month it was filed under, so the boundary
     # spanners sit where a reader looking for them expects

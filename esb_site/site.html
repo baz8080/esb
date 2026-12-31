@@ -317,18 +317,18 @@ function ungradedReason(ym, faults) {
 // a phone cannot open.
 function ungradedNote(rows, ym) {
   if (dayGateReason(ym)) return "";
-  var few = 0, noneRestored = 0;
+  var fewFaultsCount = 0, noneRestoredCount = 0;
   rows.forEach(function (row) {
     if (row.stats && row.stats.grade) return;
-    if (!row.stats || row.stats.faults < MIN_FAULTS) few++; else noneRestored++;
+    if (!row.stats || row.stats.faults < MIN_FAULTS) fewFaultsCount++; else noneRestoredCount++;
   });
-  var ungradedCount = few + noneRestored;
+  var ungradedCount = fewFaultsCount + noneRestoredCount;
   if (!ungradedCount) return "";
   var lead = (ungradedCount === 1 ? "One county is" : ungradedCount + " counties are") +
     " not graded in " + monthLabelLong(ym) + ": ";
-  if (!noneRestored) return lead + "too few faults to grade fairly.";
-  if (!few) return lead + "no fault that started in it has been restored yet.";
-  return lead + few + " with too few faults, and " + noneRestored +
+  if (!noneRestoredCount) return lead + "too few faults to grade fairly.";
+  if (!fewFaultsCount) return lead + "no fault that started in it has been restored yet.";
+  return lead + fewFaultsCount + " with too few faults, and " + noneRestoredCount +
     " where no fault that started in it has been restored yet.";
 }
 
@@ -359,7 +359,7 @@ function renderOverview() {
   });
   rows.sort(function (a, b) { return a.name.localeCompare(b.name); });
 
-  var noData = noDataYet(curMonth);
+  var isAwaitingData = noDataYet(curMonth);
   document.getElementById("list").innerHTML = rows.map(function (row) {
     var monthStats = row.stats, grade = monthStats ? monthStats.grade : null;
     return '<div class="place"><div class="row" data-county="' + esc(row.name) + '">' +
@@ -367,8 +367,8 @@ function renderOverview() {
         '<a href="c/' + slug(row.name) + '.html" onclick="event.preventDefault()">' + esc(row.name) + "</a></div>" +
       '<div class="bar">' + bar(monthStats ? monthStats.cells : "", curMonth) + "</div>" +
       '<div class="stats"><div class="counts">' +
-        "<b>" + (noData ? "–" : monthStats ? monthStats.faults : 0) + "</b><span>faults</span>" +
-        "<b>" + (noData ? "–" : monthStats ? monthStats.planned : 0) + "</b><span>planned</span></div>" +
+        "<b>" + (isAwaitingData ? "–" : monthStats ? monthStats.faults : 0) + "</b><span>faults</span>" +
+        "<b>" + (isAwaitingData ? "–" : monthStats ? monthStats.planned : 0) + "</b><span>planned</span></div>" +
         '<div class="cml"><b>' + percent(monthStats && monthStats.within) +
           "</b><br>restored in 4h</div>" +
       '</div><span class="chev">›</span>' +
@@ -384,7 +384,7 @@ function renderOverview() {
   var ungradedText = ungradedNote(rows, curMonth);
   document.getElementById("natline").innerHTML =
     "<strong>" + monthLabelLong(curMonth) + (partial ? " so far" : "") + ":</strong> " +
-    (noData ? "no data yet" : plural(national.faults, "fault") + " and " + plural(national.planned, "planned outage"));
+    (isAwaitingData ? "no data yet" : plural(national.faults, "fault") + " and " + plural(national.planned, "planned outage"));
 
   document.getElementById("basis").innerHTML =
     "Counties are graded on ESB Networks' own published aim: <b>supply restored within " +

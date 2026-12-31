@@ -266,7 +266,7 @@ def _fetch_list(store: Store, client: EsbClient, run_id: str, started_at: str) -
 
 
 @dataclass
-class _RunCounts:
+class _RunSummary:
     id: str
     started_at: str
     n_listed: int
@@ -370,11 +370,11 @@ def _collect(store: Store, client: EsbClient, delay_ms: int, stop: list, deadlin
 
     # --- details ----------------------------------------------------------
     tally = _fetch_details(store, client, run_id, todo, drift, delay_ms=delay_ms, stop=stop, deadline=deadline)
-    run = _RunCounts(run_id, started_at, len(listed_ids), skipped, len(todo))
+    run = _RunSummary(run_id, started_at, len(listed_ids), skipped, len(todo))
     return _record_outcome(store, client, run, tally, drift)
 
 
-def _record_rejected_key(store: Store, client: EsbClient, run: _RunCounts, tally: _DetailTally) -> int:
+def _record_rejected_key(store: Store, client: EsbClient, run: _RunSummary, tally: _DetailTally) -> int:
     """The key died mid-run: recorded with the errors before it, and no more fetches."""
     store.finish_run(
         run_id=run.id,
@@ -391,7 +391,7 @@ def _record_rejected_key(store: Store, client: EsbClient, run: _RunCounts, tally
     return alert.fail(alert.auth_banner(client.masked_key, str(tally.auth_error)), alert.EXIT_AUTH)
 
 
-def _record_outcome(store: Store, client: EsbClient, run: _RunCounts, tally: _DetailTally, drift: list[str]) -> int:
+def _record_outcome(store: Store, client: EsbClient, run: _RunSummary, tally: _DetailTally, drift: list[str]) -> int:
     """Record how the run went, print its summary and return its exit code."""
     if tally.auth_error is not None:
         return _record_rejected_key(store, client, run, tally)

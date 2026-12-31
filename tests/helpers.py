@@ -15,7 +15,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def quietly(function, *args, **kwargs):
-    """Call function with stdout and stderr captured; returns (result, out, err)."""
+    """Call `function` with stdout and stderr captured; returns (result, out, err)."""
     # Collect first, so a leak from earlier code warns on the real stderr
     # instead of inside the capture.
     gc.collect()

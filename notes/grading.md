@@ -172,10 +172,10 @@ five observed days.
 Review of the first commit caught `ungraded_reason` taking a `faults` argument
 and never reading it, so "Too few faults" was an unconditional catch-all for any
 month past the day gate. There are three gates, not two: `within` is `None`
-whenever `judged_customers` is zero, which is independent of the count.
-`judged_customers` takes only faults that started inside the window, were restored
-inside it, and are not still out at the horizon, so a county can carry a dozen
-faults and have none of them scoreable.
+whenever `judged` is zero, which is independent of the count. `judged` takes only
+faults that started inside the window, were restored inside it, and are not still
+out at the horizon, so a county can carry a dozen faults and have none of them
+scoreable.
 
 Reproduced with six live faults on 2026-08-20: `faults=6, within=None,
 grade=None`, and the chip read "Too few faults in August 2026" on the same table
