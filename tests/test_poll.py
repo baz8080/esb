@@ -104,6 +104,13 @@ class TestFailurePaths(PollTestCase):
         client = FakeClient(list_error=TransientError("connection refused"))
         self.assertEqual(self.poll(client), alert.EXIT_UNREACHABLE)
 
+    def test_a_failed_list_alerts_with_the_banner_for_its_cause(self):
+        self.poll(FakeClient(list_error=AuthError("401 rejected")))
+        self.assertIn("KEY REJECTED", self.err)
+        self.poll(FakeClient(list_error=TransientError("connection refused")))
+        self.assertIn("API UNREACHABLE", self.err)
+        self.assertNotIn("KEY REJECTED", self.err)
+
     def test_a_404_on_the_list_is_unreachable_not_a_crash(self):
         client = FakeClient(list_error=NotFound("404 for /outages"))
         self.assertEqual(self.poll(client), alert.EXIT_UNREACHABLE)
@@ -129,11 +136,26 @@ class TestFailurePaths(PollTestCase):
         self.assertEqual(row["status"], "auth_error")
         self.assertEqual(row["exit_code"], alert.EXIT_AUTH)
 
+    def test_a_run_that_failed_at_the_list_is_in_the_raw_log_with_its_status(self):
+        self.poll(FakeClient(list_error=AuthError("401 rejected")))
+        self.poll(FakeClient(list_error=TransientError("connection refused")))
+        with self.store() as store:
+            starts = [record for record in store.iter_raw("runs") if record.get("event") != "end"]
+        logged = [(start["list_status"], start["status"], start["list_body"]) for start in starts]
+        self.assertEqual(logged, [(401, "auth_error", None), (0, "unreachable", None)])
+
     def test_schema_drift_exits_four(self):
         body = dict(detail("fault"))
         body["brandNewField"] = "surprise"
         client = FakeClient(list_body=make_list(detail("fault")), details={body["outageId"]: body})
         self.assertEqual(self.poll(client), alert.EXIT_SCHEMA_DRIFT)
+
+    def test_a_drifted_run_alerts_with_the_field_that_changed(self):
+        body = dict(detail("fault"))
+        body["brandNewField"] = "surprise"
+        self.poll(FakeClient(list_body=make_list(detail("fault")), details={body["outageId"]: body}))
+        self.assertIn("API SCHEMA CHANGED", self.err)
+        self.assertIn("brandNewField", self.err)
 
     def test_drifted_response_is_still_written_to_the_raw_log(self):
         # Exiting non-zero must not mean discarding data.
@@ -169,6 +191,10 @@ class TestFailurePaths(PollTestCase):
 
     def test_broad_failure_exits_five(self):
         self.assertEqual(self.poll(self.synthetic_outages(10, failing=6)), alert.EXIT_PARTIAL)
+
+    def test_a_broad_failure_alerts_with_how_many_fetches_failed(self):
+        self.poll(self.synthetic_outages(10, failing=6))
+        self.assertIn("6 of 10 detail fetches failed", self.err)
 
     def test_isolated_failures_do_not_fail_the_run(self):
         # Not data loss: these outages stay listed and unfinalised, so the next
