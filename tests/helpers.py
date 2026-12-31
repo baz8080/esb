@@ -14,14 +14,14 @@ from esb_outages.client import AuthError, NotFound, TransientError
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
-def quietly(fn, *args, **kwargs):
-    """Call fn with stdout and stderr captured; returns (result, out, err)."""
+def quietly(function, *args, **kwargs):
+    """Call function with stdout and stderr captured; returns (result, out, err)."""
     # Collect first, so a leak from earlier code warns on the real stderr
     # instead of inside the capture.
     gc.collect()
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        result = fn(*args, **kwargs)
+        result = function(*args, **kwargs)
     return result, out.getvalue(), err.getvalue()
 
 

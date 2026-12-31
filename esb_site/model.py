@@ -408,14 +408,14 @@ def timeline(start, end, end_src, segments):
     one of the end sources.
     """
     if segments:
-        _, _, seen = segments[0]
+        _, _, last_customers = segments[0]
     else:
-        seen = None
-    rows = [("began", start, seen)]
+        last_customers = None
+    rows = [("began", start, last_customers)]
     for seg_start, _, customers in segments[1:]:
-        if start < seg_start < end and customers != seen:
+        if start < seg_start < end and customers != last_customers:
             rows.append(("update", seg_start, customers))
-            seen = customers
+            last_customers = customers
     rows.append((end_src, end, None))
     return rows
 
@@ -600,14 +600,14 @@ def _first_estimate(row, rows_changes, start):
     The same sanity rule as `est`: one before the start is not an estimate.
     """
     changes = [change for change in rows_changes if change["field"] == "est_restore_time_utc"]
-    seen = [
+    sightings = [
         (
             parse_utc(row["first_seen_utc"]),
             changes[0]["old_value"] if changes else row["est_restore_time_utc"],
         )
     ]
-    seen += [(parse_utc(change["observed_at_utc"]), change["new_value"]) for change in changes]
-    for at, value in seen:
+    sightings += [(parse_utc(change["observed_at_utc"]), change["new_value"]) for change in changes]
+    for at, value in sightings:
         est = parse_utc(value)
         if est and est > start:
             return at, est
@@ -1025,12 +1025,12 @@ def _spread_over_days(outage, lo, hi, per_day_fault, per_day_planned):
         cur, stop = max(seg_start, lo), min(seg_end, hi)
         while cur < stop:
             day = local(cur).date()
-            seg = min(stop, midnight(day + timedelta(days=1)))
+            share_end = min(stop, midnight(day + timedelta(days=1)))
             if outage.planned:
                 per_day_planned.add(day)
             else:
-                per_day_fault[day] += seg_customers * (seg - cur).total_seconds() / 60.0
-            cur = seg
+                per_day_fault[day] += seg_customers * (share_end - cur).total_seconds() / 60.0
+            cur = share_end
 
 
 def _day_cells(ym, now, until, customers, per_day_fault, per_day_planned):
@@ -1069,7 +1069,7 @@ def county_month(outages, county, customers, ym, now, until):
     customers_hit = 0
     # The charter measure judges a fault in the month it started, however long
     # it ran, and never one still out: that has no restoration to judge.
-    judged = judged_within = 0
+    judged_customers = within_customers = 0
     over_compensation = 0
     scoreable = []
     per_day_fault = defaultdict(float)
@@ -1096,9 +1096,9 @@ def county_month(outages, county, customers, ym, now, until):
                     over_compensation += 1
                 if not outage.ongoing:
                     scoreable.append(outage)
-                    judged += outage.customers
+                    judged_customers += outage.customers
                     if hours <= CHARTER_TARGET_HOURS:
-                        judged_within += outage.customers
+                        within_customers += outage.customers
 
         _spread_over_days(outage, lo, hi, per_day_fault, per_day_planned)
 
@@ -1106,7 +1106,7 @@ def county_month(outages, county, customers, ym, now, until):
     annualised = minutes_lost * MINUTES_PER_YEAR / observed_minutes
     cells = _day_cells(ym, now, until, customers, per_day_fault, per_day_planned)
 
-    within = 100.0 * judged_within / judged if judged else None
+    within = 100.0 * within_customers / judged_customers if judged_customers else None
     est_kept, estimates = estimate_share(scoreable)
     # Through `days_gate` so the letter and the sentence explaining its
     # absence cannot disagree.

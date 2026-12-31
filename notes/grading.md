@@ -107,7 +107,7 @@ All three grade A-F. The difference is the denominator. uisce divides by
 `pop * period_s` and lifts by `observed` days: **time**, which accrues whether or
 not anything happens, so their denominator is always full-size for the window
 being measured and a two-day answer is a complete two-day fact. This site divides
-by `judged`, the customers that a fault actually reached. That is a **sample**,
+by `judged_customers`, the customers that a fault actually reached. That is a **sample**,
 not a census: its size is whatever the weather delivered, and with zero faults it
 is not 100% but `None`, undefined. A measure that only exists once enough has
 gone wrong is a measure that needs a small-sample floor. Theirs is at its most
@@ -172,10 +172,10 @@ five observed days.
 Review of the first commit caught `ungraded_reason` taking a `faults` argument
 and never reading it, so "Too few faults" was an unconditional catch-all for any
 month past the day gate. There are three gates, not two: `within` is `None`
-whenever `judged` is zero, which is independent of the count. `judged` takes only
-faults that started inside the window, were restored inside it, and are not still
-out at the horizon, so a county can carry a dozen faults and have none of them
-scoreable.
+whenever `judged_customers` is zero, which is independent of the count.
+`judged_customers` takes only faults that started inside the window, were restored
+inside it, and are not still out at the horizon, so a county can carry a dozen
+faults and have none of them scoreable.
 
 Reproduced with six live faults on 2026-08-20: `faults=6, within=None,
 grade=None`, and the chip read "Too few faults in August 2026" on the same table

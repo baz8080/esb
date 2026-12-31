@@ -516,7 +516,7 @@ class Store:
                 f" VALUES (?, {marks}, ?, ?, ?, 1)",
                 (
                     outage_id,
-                    *[normalized[conn] for conn in DETAIL_COLUMNS],
+                    *[normalized[column] for column in DETAIL_COLUMNS],
                     observed_at,
                     observed_at,
                     observed_at,
@@ -533,12 +533,12 @@ class Store:
                     self._record_change(outage_id, observed_at, "detail", field, old, new)
                     changes += 1
 
-        assignments = ", ".join(f"{conn} = ?" for conn in DETAIL_COLUMNS)
+        assignments = ", ".join(f"{column} = ?" for column in DETAIL_COLUMNS)
         self.conn.execute(
             f"UPDATE outage SET {assignments}, last_seen_utc = ?,"
             f" last_detail_utc = ?, has_detail = 1 WHERE outage_id = ?",
             (
-                *[normalized[conn] for conn in DETAIL_COLUMNS],
+                *[normalized[column] for column in DETAIL_COLUMNS],
                 observed_at,
                 observed_at,
                 outage_id,
@@ -557,7 +557,7 @@ class Store:
             [fields[k] for k in keys],
         )
 
-    def empty_streak(self) -> list[str | None]:
+    def empty_run_statuses(self) -> list[str | None]:
         """The statuses, newest first, of the runs that got an empty list since one last listed an outage."""
         # A run that never reached the feed (null n_listed) or got an unusable
         # list (schema_drift) says nothing about it, so it is passed over.
