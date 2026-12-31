@@ -206,9 +206,7 @@ class TestEndTime(SiteModelCase):
 
 
 class TestUpdates(SiteModelCase):
-    def updates(self):
-        """The updates read for the one outage in the store."""
-        self.store.conn.commit()
+    def updates_of_only_outage(self):
         row = self.store.conn.execute("SELECT * FROM outage").fetchone()
         return model._build_updates(row, model._timelines(self.store.conn)[row["outage_id"]])
 
@@ -216,7 +214,7 @@ class TestUpdates(SiteModelCase):
         first_poll = datetime(2026, 8, 10, 10, tzinfo=UTC)
         for i in range(5):
             self.observe(detail("1"), first_poll + timedelta(minutes=30 * i))
-        self.assertEqual(len(self.updates()), 1)
+        self.assertEqual(len(self.updates_of_only_outage()), 1)
 
     def test_one_poll_cycle_is_one_update(self):
         """A list change and a detail change seconds apart are the same event.
@@ -232,7 +230,7 @@ class TestUpdates(SiteModelCase):
         later = first_poll + timedelta(minutes=30)
         self.store.apply_list(iso(later), [item])
         self.store.apply_detail(iso(later + timedelta(seconds=4)), normalize_detail(body))
-        self.assertEqual(len(self.updates()), 2)
+        self.assertEqual(len(self.updates_of_only_outage()), 2)
 
     def test_runs_close_together_do_not_slide_the_window(self):
         # Hand-run polls ten minutes apart: 00 and 10 are one run's worth,
@@ -242,26 +240,26 @@ class TestUpdates(SiteModelCase):
         later = first_poll + timedelta(hours=2)
         for i, customers in enumerate((90, 80, 70, 60)):
             self.observe(detail("1", numCustAffected=customers), later + timedelta(minutes=10 * i))
-        self.assertEqual([update.customers for update in self.updates()], [100, 80, 60])
+        self.assertEqual([update.customers for update in self.updates_of_only_outage()], [100, 80, 60])
 
     def test_customer_count_changes_are_updates(self):
         first_poll = datetime(2026, 8, 10, 10, tzinfo=UTC)
         for i, customers in enumerate((100, 80, 40)):
             self.observe(detail("1", numCustAffected=customers), first_poll + timedelta(minutes=30 * i))
-        self.assertEqual([update.customers for update in self.updates()], [100, 80, 40])
+        self.assertEqual([update.customers for update in self.updates_of_only_outage()], [100, 80, 40])
 
     def test_status_message_noise_is_not_an_update(self):
         """statusMessage has five distinct values and unstable whitespace."""
         first_poll = datetime(2026, 8, 10, 10, tzinfo=UTC)
         self.observe(detail("1", statusMessage="We apologise."), first_poll)
         self.observe(detail("1", statusMessage="We  apologise."), first_poll + timedelta(minutes=30))
-        self.assertEqual(len(self.updates()), 1)
+        self.assertEqual(len(self.updates_of_only_outage()), 1)
 
     def test_coordinate_refinement_is_not_an_update(self):
         first_poll = datetime(2026, 8, 10, 10, tzinfo=UTC)
         self.observe(detail("1"), first_poll)
         self.observe(detail("1", point={"c": "53.36861,-6.27101"}), first_poll + timedelta(minutes=30))
-        self.assertEqual(len(self.updates()), 1)
+        self.assertEqual(len(self.updates_of_only_outage()), 1)
 
 
 class TestCustomerMinutes(SiteModelCase):

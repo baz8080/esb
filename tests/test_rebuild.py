@@ -335,7 +335,7 @@ class TestRebuild(unittest.TestCase):
         with Store(self.data_dir) as store:
             self.assertEqual(store.snapshot(), before)
 
-    def test_a_size_is_printed_in_the_largest_unit_it_fills(self):
+    def test_a_size_is_printed_in_the_largest_unit_it_fills_up_to_gib(self):
         from esb_outages.__main__ import _human_bytes
 
         self.assertEqual(_human_bytes(1023), "1023 B")

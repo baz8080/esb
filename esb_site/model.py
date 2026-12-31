@@ -140,9 +140,9 @@ READER_FIELDS = (
     "location",
 )
 
-# At or below this many distinct reader-visible states, every update is shown
-# inline. 97.9% of outages in the first month sat here, so the disclosure below
-# is a genuine exception rather than a default that hides the story.
+# At or below this many timeline rows, every row is shown inline. 97.6% of
+# 12,873 events sat here, so the disclosure below is a genuine exception rather
+# than a default that hides the story.
 INLINE_UPDATES = 3
 
 # Changes closer together than this came from the same 30-minute poll cycle.
