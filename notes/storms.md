@@ -151,3 +151,11 @@ commits, and the budget counts from the start, so that wait comes out of it
 rather than pushing the end later. 22 minutes is about 2,550 details at 500 ms.
 `TestTheBackstop` recomputes all of this from the client's, the alert's and
 the poll's constants and the two unit files.
+
+### A 429's wait counts too (2026-12-31)
+
+A 429 is tried again after the wait the server asks for in `Retry-After`, up
+to `MAX_RETRY_AFTER_S`, 20 seconds. Past that the call fails at once. Two
+waits that long replace the five seconds of backoff: 1,555 seconds at worst,
+inside 1,560. A cap of 30 came to 1,575 and was turned down. Measured, and
+`TestTheBackstop` counts the wait. A longer cap would need a shorter budget.

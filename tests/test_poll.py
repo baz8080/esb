@@ -786,7 +786,7 @@ class TestTheBackstop(unittest.TestCase):
             return 3 * timeout
 
         attempts = esb_client.DEFAULT_RETRIES
-        backoff = sum(2**count + 1 for count in range(attempts - 1))
+        backoff = sum(max(2**count + 1, esb_client.MAX_RETRY_AFTER_S) for count in range(attempts - 1))
         fetch = attempts * request(esb_client.DEFAULT_TIMEOUT) + backoff
         webhook_then_ping = 2 * request(alert.DELIVERY_TIMEOUT_S)
         backstop = self.setting("esb-outages.service", "TimeoutStartSec")

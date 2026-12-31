@@ -34,8 +34,8 @@ USER_AGENT = (
 DEFAULT_TIMEOUT = 15.0
 DEFAULT_RETRIES = 3
 ERROR_BODY_CHARS = 200
-# A 429's Retry-After is honoured up to this. A run can't wait longer, so past it the call fails.
-MAX_RETRY_AFTER_S = 30.0
+# The longest Retry-After a call waits for. Two this long still end before systemd's backstop.
+MAX_RETRY_AFTER_S = 20
 
 
 class EsbError(Exception):
@@ -87,7 +87,7 @@ def _decode(raw: bytes, headers) -> str:
 
 
 def _retry_after_seconds(headers) -> float | None:
-    """Retry-After as seconds. Its date form reads as no answer, and the backoff applies."""
+    """Retry-After in seconds. A date is ignored, and the backoff applies."""
     value = ((headers or {}).get("Retry-After") or "").strip()
     return float(value) if value.isdecimal() else None
 

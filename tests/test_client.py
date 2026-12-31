@@ -79,7 +79,7 @@ class TestRateLimit(unittest.TestCase):
 
     def test_a_429_that_asks_for_longer_than_a_run_can_wait_fails_at_once(self):
         with self.assertRaises(TransientError):
-            self.get(_rate_limited(str(int(MAX_RETRY_AFTER_S) + 1)))
+            self.get(_rate_limited(str(MAX_RETRY_AFTER_S + 1)))
         self.assertEqual(self.waits, [])
 
     def test_a_retry_after_that_is_not_whole_seconds_is_read_as_no_answer(self):
