@@ -384,7 +384,8 @@ function renderOverview() {
   var ungradedText = ungradedNote(rows, curMonth);
   document.getElementById("natline").innerHTML =
     "<strong>" + monthLabelLong(curMonth) + (partial ? " so far" : "") + ":</strong> " +
-    (isAwaitingData ? "no data yet" : plural(national.faults, "fault") + " and " + plural(national.planned, "planned outage"));
+    (isAwaitingData ? "no data yet" :
+      plural(national.faults, "fault") + " and " + plural(national.planned, "planned outage"));
 
   document.getElementById("basis").innerHTML =
     "Counties are graded on ESB Networks' own published aim: <b>supply restored within " +
