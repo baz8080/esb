@@ -208,7 +208,8 @@ class NationalCase(unittest.TestCase):
 
     def test_the_disclosure_stays_the_exception(self):
         """The whole design rests on most outages being short enough to show."""
-        inline = sum(1 for o in self.outages if len(o.updates) <= model.INLINE_UPDATES)
+        timelines = [model.timeline(o.start, o.end, o.end_src, o.segments) for o in self.outages]
+        inline = sum(1 for rows in timelines if len(rows) <= model.INLINE_UPDATES)
         self.assertGreater(inline / len(self.outages), 0.90)
 
 

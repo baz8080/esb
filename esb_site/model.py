@@ -223,19 +223,6 @@ def km(lat1, lon1, lat2, lon2):
     )
 
 
-def merge(intervals):
-    """Union overlapping [start, end) pairs. Lifted from the uisce generator."""
-    merged = []
-    for start, end in sorted(intervals):
-        if merged:
-            last_start, last_end = merged[-1]
-            if start <= last_end:
-                merged[-1] = [last_start, max(last_end, end)]
-                continue
-        merged.append([start, end])
-    return merged
-
-
 def grade(share_within_target):
     """A-F from the share of fault-interrupted customers back inside 4 hours.
 
@@ -580,14 +567,12 @@ def _merge_group(members):
         start=start,
         end=end,
         end_src=end_src,
-        restored=all(outage.restored for outage in members),
         ongoing=ongoing,
         est=est,
         first_est=first_est,
         first_est_at=first_est_at,
         # planned works listed before they begin have no segments at all
         customers=max((c for _, _, c in segments), default=0),
-        updates=_envelope_updates(members, segments, end, end_src, lead.planned),
         segments=segments,
     )
 
@@ -614,42 +599,6 @@ def _first_estimate(row, rows_changes, start):
     return None
 
 
-def _envelope_updates(members, segments, end, end_src, planned):
-    """One timeline for the whole event, in customers still off.
-
-    Concatenating the members' own updates produces a run of near-identical
-    lines - Bealistown gave four "Restored" entries in the same minute, one per
-    section - which tells a reader nothing about what was happening. Reporting
-    the envelope instead says the thing they want: how many customers were still
-    without supply at each point, falling as sections came back.
-    """
-    times, run_start = [], None
-    for at in sorted({u.at for outage in members for u in outage.updates}):
-        # anchored as in _build_updates, so a chain of close runs cannot slide
-        if times and at - run_start <= COALESCE_WINDOW:
-            times[-1] = at
-        else:
-            run_start = at
-            times.append(at)
-
-    kind = "Planned" if planned else "Fault"
-    updates = []
-    for at in times:
-        off = max((c for s, e, c in segments if s <= at < e), default=0)
-        update = Update(
-            at=at,
-            kind=kind if off else "Restored",
-            customers=off or None,
-            start=None,
-            est_restore=None,
-            restore=(fmt_utc(end) if not off and end_src == "restored" else None),
-            location=None,
-        )
-        if not updates or update._replace(at=None) != updates[-1]._replace(at=None):
-            updates.append(update)
-    return updates
-
-
 class Outage(NamedTuple):
     id: str
     ids: list  # every ESB outage id folded into this event
@@ -666,7 +615,6 @@ class Outage(NamedTuple):
     # "restored" is ESB's own restoreTime, "estimated" its published restore
     # estimate, "listed" the last time the outage was still in the feed.
     end_src: str
-    restored: bool
     # Still listed when the collector last looked, so the time it has been out
     # is a floor rather than a length and there is nothing to judge it against.
     ongoing: bool
@@ -676,7 +624,6 @@ class Outage(NamedTuple):
     # (position, length) when this outage is one leg of a repeat chain - the
     # same spot failing again shortly after being restored.
     chain: tuple
-    updates: list
     segments: list  # (start, end, customers), the count as it changed over time
     # ESB's published restore estimate, kept alongside the end rather than
     # collapsed into it: the pages show the estimate and the actual restore.
@@ -690,10 +637,6 @@ class Outage(NamedTuple):
     # ESB's own location string, "" where it gave none. `location` falls back
     # to the Census town for display, which no ranking of ESB's names may count.
     esb_location: str = ""
-
-    @property
-    def end_known(self):
-        return self.end_src == "restored"
 
     @property
     def minutes(self):
@@ -941,13 +884,11 @@ def load_outages(db_path, sa_index, now):
                     est=est if est and start < est else None,
                     first_est=first_est,
                     first_est_at=first_est_at,
-                    restored=bool(row["is_final"]),
                     ongoing=ongoing,
                     reason=row["planned_outage_reason"] or "",
                     lat=row["lat"],
                     lon=row["lon"],
                     chain=(),
-                    updates=updates,
                     segments=segments,
                 )
             )
@@ -1064,7 +1005,7 @@ def county_month(outages, county, customers, ym, now, until):
     observed_minutes = max((hi - lo).total_seconds() / 60.0, 1.0)
     observed_days = observed_minutes / 1440.0
 
-    fault_customer_minutes_lost = planned_customer_minutes_lost = 0.0
+    fault_customer_minutes_lost = 0.0
     faults = planned = 0
     customers_hit = 0
     # The charter measure judges a fault in the month it started, however long
@@ -1080,13 +1021,11 @@ def county_month(outages, county, customers, ym, now, until):
             continue
         if not overlaps(outage, lo, hi):
             continue
-        customer_minutes_lost = outage.customer_minutes_lost(lo, hi)
         if outage.planned:
             planned += 1
-            planned_customer_minutes_lost += customer_minutes_lost
         else:
             faults += 1
-            fault_customer_minutes_lost += customer_minutes_lost
+            fault_customer_minutes_lost += outage.customer_minutes_lost(lo, hi)
             customers_hit += outage.customers
             if lo <= outage.start < hi:
                 hours = outage.minutes / 60.0
@@ -1123,8 +1062,6 @@ def county_month(outages, county, customers, ym, now, until):
         "over_compensation": over_compensation,
         "est_kept": est_kept,
         "estimates": estimates,
-        "fault_hours": fault_customer_minutes_lost / 60.0,
-        "planned_hours": planned_customer_minutes_lost / 60.0,
         "observed_days": observed_days,
     }
 

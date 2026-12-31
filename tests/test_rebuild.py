@@ -335,6 +335,15 @@ class TestRebuild(unittest.TestCase):
         with Store(self.data_dir) as store:
             self.assertEqual(store.snapshot(), before)
 
+    def test_a_size_is_printed_in_the_largest_unit_it_fills(self):
+        from esb_outages.__main__ import _human_bytes
+
+        self.assertEqual(_human_bytes(1023), "1023 B")
+        self.assertEqual(_human_bytes(1024), "1.0 KiB")
+        self.assertEqual(_human_bytes(1024**2 - 1), "1024.0 KiB")
+        self.assertEqual(_human_bytes(5 * 1024**2), "5.0 MiB")
+        self.assertEqual(_human_bytes(3 * 1024**4), "3072.0 GiB")
+
     def test_a_database_that_fails_to_open_leaves_the_store_closed(self):
         (self.data_dir / "esb.db").write_bytes(b"not a database" * 100)
         store = Store(self.data_dir)
