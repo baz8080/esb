@@ -1018,7 +1018,7 @@ def days_gate(ym, until):
 
 
 def _spread_over_days(outage, lo, hi, per_day_fault, per_day_planned):
-    """Add the outage's share of each day it spans into the two dicts given."""
+    """Add the outage's customer-minutes to each day it spans, or mark the day if it was planned."""
     # Split the outage across the days it spans, so a fault running past
     # midnight colours both days in proportion to the time it took from each.
     for seg_start, seg_end, seg_customers in outage.segments:
@@ -1071,7 +1071,7 @@ def county_month(outages, county, customers, ym, now, until):
     # it ran, and never one still out: that has no restoration to judge.
     judged_customers = within_customers = 0
     over_compensation = 0
-    scoreable = []
+    judged = []
     per_day_fault = defaultdict(float)
     per_day_planned = set()
 
@@ -1095,7 +1095,7 @@ def county_month(outages, county, customers, ym, now, until):
                 if hours > CHARTER_COMPENSATION_HOURS:
                     over_compensation += 1
                 if not outage.ongoing:
-                    scoreable.append(outage)
+                    judged.append(outage)
                     judged_customers += outage.customers
                     if hours <= CHARTER_TARGET_HOURS:
                         within_customers += outage.customers
@@ -1107,7 +1107,7 @@ def county_month(outages, county, customers, ym, now, until):
     cells = _day_cells(ym, now, until, customers, per_day_fault, per_day_planned)
 
     within = 100.0 * within_customers / judged_customers if judged_customers else None
-    est_kept, estimates = estimate_share(scoreable)
+    est_kept, estimates = estimate_share(judged)
     # Through `days_gate` so the letter and the sentence explaining its
     # absence cannot disagree.
     gradeable = within is not None and days_gate(ym, until) is None and faults >= MIN_GRADED_FAULTS
