@@ -94,7 +94,7 @@ fact as another:
 | Gate | Scope | Measures |
 |---|---|---|
 | `MIN_GRADED_DAYS` | national - `observed_window` takes no county | calendar coverage of the month |
-| `MIN_GRADED_FAULTS` | the county's own | faults started in the month and no longer out |
+| `MIN_GRADED_FAULTS` | the county's own | faults that started in the month and have been restored |
 | `within is None` | the county's own | whether *any* fault was scoreable at all |
 
 None of them counts "days on which a fault happened", which is the reading the

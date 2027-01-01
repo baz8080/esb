@@ -1021,9 +1021,9 @@ def _day_cells(ym, now, until, county_customers, per_day_fault, per_day_planned)
 
 
 def _count_past_compensation(faults, lo, hi):
-    """How many faults that started in the window ran past the charter's 24 hours.
+    """How many faults that started in the window lasted longer than the charter's 24 hours.
 
-    One still out counts too: it can only get longer.
+    Faults still out count too, since they can only get longer.
     """
     return sum(1 for outage in faults if lo <= outage.start < hi and outage.minutes / 60.0 > CHARTER_COMPENSATION_HOURS)
 
@@ -1031,8 +1031,8 @@ def _count_past_compensation(faults, lo, hi):
 def county_month(outages, county, county_customers, ym, now, until):
     """Statistics for one county in one month.
 
-    `outages` may hold other counties and other months. `now` decides only what
-    is still in the future; everything measured ends at `until`.
+    `outages` can include other counties and months. `now` only decides which days
+    are still to come. Nothing is measured past `until`.
     """
     lo, hi = observed_window(ym, until)
     observed_minutes = max((hi - lo).total_seconds() / 60.0, 1.0)
