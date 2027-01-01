@@ -709,6 +709,14 @@ class TestCountyMonth(SiteModelCase):
         self.assertEqual(month_stats["minutes_lost_annualised"], 0.0)
         self.assertEqual(month_stats["customers_hit"], 0)
 
+    def test_faults_and_planned_works_are_counted_apart(self):
+        first_poll = datetime(2026, 8, 10, 9, 0, tzinfo=UTC)
+        self.observe(detail("1", outageType="Planned", startTime="10/08/2026 08:00"), first_poll)
+        self.observe(detail("2", startTime="10/08/2026 09:00"), first_poll)
+        outages, _, index = self.load()
+        month_stats = model.county_month(outages, "Dublin", index.customers["Dublin"], "2026-08", NOW, self.until)
+        self.assertEqual((month_stats["planned"], month_stats["faults"]), (1, 1))
+
     def test_cells_cover_the_whole_month_and_mark_the_unobserved(self):
         outages, _, index = self.load()
         month_stats = model.county_month(outages, "Dublin", index.customers["Dublin"], "2026-08", NOW, self.until)

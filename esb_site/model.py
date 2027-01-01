@@ -976,28 +976,27 @@ def days_gate(ym, until):
     return lo + timedelta(days=MIN_GRADED_DAYS)
 
 
-def _spread_over_days(outage, lo, hi, per_day_fault, per_day_planned):
-    """Add the outage's customer-minutes to each day it spans, or mark the day if it was planned."""
-    # Split the outage across the days it spans, so a fault running past
-    # midnight colours both days in proportion to the time it took from each.
+def _minutes_by_day(outage, lo, hi):
+    """(day, customer-minutes) for each day the outage touches. A fault running past midnight counts on both days."""
     for seg_start, seg_end, seg_customers in outage.segments:
-        cur, stop = max(seg_start, lo), min(seg_end, hi)
-        while cur < stop:
-            day = local(cur).date()
-            share_end = min(stop, midnight(day + timedelta(days=1)))
-            if outage.planned:
-                per_day_planned.add(day)
-            else:
-                per_day_fault[day] += seg_customers * (share_end - cur).total_seconds() / 60.0
-            cur = share_end
+        piece_start, stop = max(seg_start, lo), min(seg_end, hi)
+        while piece_start < stop:
+            day = local(piece_start).date()
+            piece_end = min(stop, midnight(day + timedelta(days=1)))
+            yield day, seg_customers * (piece_end - piece_start).total_seconds() / 60.0
+            piece_start = piece_end
 
 
 def _day_tallies(month_outages, lo, hi):
-    """({day: fault customer-minutes}, {days with planned works})"""
+    """Fault customer-minutes for each day, and the days with planned works."""
     per_day_fault = defaultdict(float)
     per_day_planned = set()
     for outage in month_outages:
-        _spread_over_days(outage, lo, hi, per_day_fault, per_day_planned)
+        for day, customer_minutes in _minutes_by_day(outage, lo, hi):
+            if outage.planned:
+                per_day_planned.add(day)
+            else:
+                per_day_fault[day] += customer_minutes
     return per_day_fault, per_day_planned
 
 
@@ -1022,7 +1021,7 @@ def _day_cells(ym, now, until, county_customers, per_day_fault, per_day_planned)
 
 
 def _count_past_compensation(faults, lo, hi):
-    """How many faults ran past the charter's 24 hours, each in the month it started.
+    """How many faults that started in the window ran past the charter's 24 hours.
 
     One still out counts too: it can only get longer.
     """
