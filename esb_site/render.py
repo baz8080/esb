@@ -227,19 +227,14 @@ def _county_stats(sa_index, months, by_county, now, until):
 
 
 def _national_stats(months, until, outages):
-    """{ym: row} for the whole country, judged by the same gates as a county."""
+    """{ym: row} for the whole country, measured the way a county is, with no grade."""
     national = {}
     for ym in months:
         lo, hi = model.observed_window(ym, until)
         live = [outage for outage in outages if outage.start and outage.end and model.overlaps(outage, lo, hi)]
         faults = [outage for outage in live if not outage.planned]
-        # Same gate as county_month: an outage still out has no restoration to
-        # judge, and its elapsed time would score as a fast one.
-        judged = [outage for outage in faults if lo <= outage.start < hi and not outage.ongoing]
-        judged_customers = sum(outage.customers for outage in judged)
-        within_customers = sum(
-            outage.customers for outage in judged if outage.minutes / 60.0 <= model.CHARTER_TARGET_HOURS
-        )
+        judged = model.judged_faults(faults, lo, hi)
+        within = model.charter_share(judged)
         est_kept, estimates = model.estimate_share(judged)
         national[ym] = NationalMonth(
             round(model.national_minutes_lost(outages, until, ym, annualised=False), 1),
@@ -247,7 +242,7 @@ def _national_stats(months, until, outages):
             model.event_count(live) - model.event_count(faults),
             sum(outage.customers for outage in faults),
             round(sum(outage.customer_minutes_lost(lo, hi) for outage in faults) / 60.0, 1),
-            None if not judged_customers else round(100.0 * within_customers / judged_customers, 1),
+            None if within is None else round(within, 1),
             None if est_kept is None else round(est_kept, 1),
             estimates,
         )
