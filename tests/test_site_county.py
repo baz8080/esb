@@ -146,21 +146,15 @@ class TestTheMonthTable(CountyPageCase):
         JS - have to agree."""
         # this fixture county is ungraded every month, which is the chip the
         # page can show; the lettered ones come off the helper
-        self.assertIn("Too few faults in September 2026 to grade fairly", self.page)
+        self.assertIn("Too few restored faults from September 2026 to grade fairly", self.page)
         self.assertIn('title="Grade A: meets ESB', render._grade_chip("A"))
         # the heading chip is one month's letter and the card that named that
         # month is gone, so the title has to name it
         self.assertIn("Grade A in August 2026:", render._grade_chip("A", "August 2026"))
-        self.assertRegex(self.page, r'<div class="chead"><span[^>]*title="Too few faults in \w+ 2026')
+        self.assertRegex(self.page, r'<div class="chead"><span[^>]*title="Too few restored faults from \w+ 2026')
         app = render.SITE_HTML.read_text()
         for grade, band in render.GRADES.items():
             self.assertIn(band, app, f"site.html has drifted from GRADES[{grade}]")
-        # the JS half counts faults for itself, so it carries the threshold too
-        self.assertIn(
-            f"var MIN_FAULTS = {model.MIN_GRADED_FAULTS};",
-            app,
-            "site.html's MIN_FAULTS has drifted from model.MIN_GRADED_FAULTS",
-        )
         # and the row's "later than ESB estimated" line, which the share counts on
         self.assertIn(
             f"var EST_GRACE_MIN = {int(model.ESTIMATE_GRACE.total_seconds() // 60)};",
@@ -414,8 +408,8 @@ class TestTheCountyCsv(CountyPageCase):
 
 
 class TestAnUngradedMonthSaysWhy(CountyPageCase):
-    """Three gates leave a month ungraded and they are not the same fact. The
-    chip blamed faults for all of them, so the first five days of every month
+    """A month is ungraded for its days or for its faults, which are not the same
+    fact. The chip blamed faults for both, so the first five days of every month
     told 26 counties' readers to go looking for outages that were not the
     reason."""
 
@@ -425,7 +419,7 @@ class TestAnUngradedMonthSaysWhy(CountyPageCase):
         page = self.render_county(now=datetime(2026, 9, 2, 20, 0, tzinfo=UTC))
         self.assertIn("September 2026 is too new to grade", page)
         self.assertIn("Grades appear from 6 September", page)
-        self.assertNotIn("Too few faults in September", page)
+        self.assertNotIn("Too few restored faults from September", page)
 
     def test_the_reason_is_on_the_page_not_only_in_a_hover(self):
         """`title` does not exist on a touch screen, and the dash it explains is
@@ -446,78 +440,77 @@ class TestAnUngradedMonthSaysWhy(CountyPageCase):
         self.assertIn("Only part of July 2026 was watched, so it is not graded", page)
         self.assertNotIn("Grades appear from 5 August", page)
 
-    def test_a_month_with_faults_but_nothing_judged_does_not_blame_the_count(self):
-        """Past both gates a county can still have no letter: every fault that
-        started in the month still out at the horizon leaves nothing to score. Saying
-        "too few faults" there contradicts the Faults column on the same row."""
+    def _august_with_restored(self, restored_count, still_out_count):
         horizon = datetime(2026, 8, 20, 12, 0, tzinfo=UTC)
-        for i in range(model.MIN_GRADED_FAULTS + 1):
+        for i in range(restored_count + still_out_count):
+            is_restored = i < restored_count
             self.observe(
                 detail(
                     str(i),
+                    outageType="Restored" if is_restored else "Fault",
                     point={"c": f"53.3{i}858,-6.27098"},
                     location=f"Place{i}",
                     startTime=f"1{i}/08/2026 09:00",
                     estRestoreTime=f"1{i}/08/2026 13:00",
+                    restoreTime=f"1{i}/08/2026 11:00" if is_restored else "",
                 ),
                 horizon,
             )
-        self.poll(horizon, n_listed=model.MIN_GRADED_FAULTS + 1)
+        self.poll(horizon, n_listed=still_out_count)
         outages, _, index = self.load(horizon)
-        stats = model.county_month(
-            [o for o in outages if o.county == "Dublin"],
-            "Dublin",
-            index.customers["Dublin"],
-            "2026-08",
-            horizon,
-            self.until,
-        )
-        # the shape the bug needs: past both gates, ungraded anyway
+        rows = [outage for outage in outages if outage.county == "Dublin"]
+        return model.county_month(rows, "Dublin", index.customers["Dublin"], "2026-08", horizon, self.until)
+
+    def test_a_fault_still_out_does_not_count_towards_the_five(self):
+        stats = self._august_with_restored(model.MIN_GRADED_FAULTS - 1, still_out_count=2)
         self.assertIsNone(model.days_gate("2026-08", self.until))
-        self.assertGreaterEqual(stats["faults"], model.MIN_GRADED_FAULTS)
+        self.assertEqual(stats["faults"], model.MIN_GRADED_FAULTS + 1)
+        self.assertIsNotNone(stats["within"])
         self.assertIsNone(stats["grade"])
-        said = render.ungraded_reason("2026-08", stats["faults"], self.until)
-        self.assertNotIn("Too few faults", said)
-        self.assertIn("has been restored yet", said)
+        # a bare "too few faults" would contradict the Faults column on the row
+        said = render.ungraded_reason("2026-08", self.until)
+        self.assertEqual(said, "Too few restored faults from August 2026 to grade fairly")
+
+    def test_five_restored_faults_earn_the_letter(self):
+        stats = self._august_with_restored(model.MIN_GRADED_FAULTS, still_out_count=0)
+        self.assertEqual(stats["grade"], "A")
 
     def test_a_watched_month_still_blames_its_faults(self):
-        """The wording that was already right stays right: past five days, the
-        county's own fault count is the gate."""
+        """Past five days, the county's own restored faults are the gate."""
         self.observe(detail("1"), datetime(2026, 8, 10, 10, 0, tzinfo=UTC))
         self.poll(datetime(2026, 9, 10, 0, 0, tzinfo=UTC), n_listed=1)
         page = self.render_county()
         self.assertIn(
-            '<div class="ungraded">Too few faults in September 2026 to grade fairly.</div>',
+            '<div class="ungraded">Too few restored faults from September 2026 to grade fairly.</div>',
             page,
         )
 
     def test_the_county_gates_say_so_in_the_open_too(self):
-        """The day gate got this in September 2026 and the other two did not,
+        """The day gate got this in September 2026 and the fault gate did not,
         which left eight counties on 7 September showing a dash a phone had no
         way to interrogate. Whichever gate shut, the sentence is on the page."""
         self.observe(detail("1"), datetime(2026, 8, 10, 10, 0, tzinfo=UTC))
         self.poll(datetime(2026, 9, 10, 0, 0, tzinfo=UTC), n_listed=1)
         page = self.render_county()
-        self.assertIn("Too few faults in September 2026", text_of(page))
+        self.assertIn("Too few restored faults from September 2026", text_of(page))
 
     def test_the_app_carries_the_same_sentences(self):
         """Three surfaces show the same dash - this page, the app's county view
         and its list of 26 - and the JS half writes its own copy of the wording.
         A drift leaves one of them blaming a gate the other rules out."""
         app = render.SITE_HTML.read_text()
-        # one horizon and fault count per gate: inside the day gate, past a
-        # month that can never reach five days, and past both gates either side
-        # of the count. Read out of ungraded_reason rather than written here, or
-        # the two halves can be reworded together and still disagree.
+        # one horizon per reason: inside the day gate, a month that can never
+        # reach five days, and past the day gate. Read out of ungraded_reason
+        # rather than written here, or the two halves can be reworded together
+        # and still disagree.
         gates = (
-            (datetime(2026, 9, 2, 20, 0, tzinfo=UTC), "2026-09", 0),
-            (datetime(2026, 9, 10, tzinfo=UTC), "2026-07", 0),
-            (datetime(2026, 9, 10, tzinfo=UTC), "2026-09", 0),
-            (datetime(2026, 9, 10, tzinfo=UTC), "2026-09", model.MIN_GRADED_FAULTS),
+            (datetime(2026, 9, 2, 20, 0, tzinfo=UTC), "2026-09"),
+            (datetime(2026, 9, 10, tzinfo=UTC), "2026-07"),
+            (datetime(2026, 9, 10, tzinfo=UTC), "2026-09"),
         )
         seen = set()
-        for until, ym, faults in gates:
-            said = render.ungraded_reason(ym, faults, until)
+        for until, ym in gates:
+            said = render.ungraded_reason(ym, until)
             seen.add(said)
             # the JS assembles the sentence around monthLabelLong(ym) and, for
             # the day gate, the date out of D.daygate, so only the fixed parts
@@ -535,7 +528,7 @@ class TestAnUngradedMonthSaysWhy(CountyPageCase):
         # only the app can see every county at once, so only it counts them, and
         # that one line is the site's only wording without a twin in render.py
         self.assertIn('" not graded in "', app)
-        self.assertIn('"too few faults to grade fairly."', app)
+        self.assertIn('": too few restored faults to grade fairly."', app)
 
     def test_the_older_months_dashes_are_explained_under_the_table(self):
         """Every month is a row, so the sentence under the county's name reaches
@@ -546,9 +539,9 @@ class TestAnUngradedMonthSaysWhy(CountyPageCase):
         table = page[page.index("Month by month") :]
         note = table[table.index("</table>") :]
         self.assertIn("Only part of July 2026 was watched", note)
-        self.assertIn("Too few faults in August 2026", note)
+        self.assertIn("Too few restored faults from August 2026", note)
         # said once: the chip at the top of the page already carries September
-        self.assertNotIn("Too few faults in September 2026", note)
+        self.assertNotIn("Too few restored faults from September 2026", note)
 
 
 class TestThePageStandsAlone(CountyPageCase):

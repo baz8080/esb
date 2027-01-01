@@ -50,8 +50,8 @@ counts only low and medium).
 
 **A county is scored on the share of its fault-interrupted customers who had
 supply back within 4 hours.** A ≥ 95% (ESB's published aim), B ≥ 90%, C ≥ 80%,
-D ≥ 70%, E ≥ 60%, F below. A county-month with fewer than five faults, or fewer
-than five observed days, is left ungraded.
+D ≥ 70%, E ≥ 60%, F below. A county-month with fewer than five judged faults, or
+fewer than five observed days, is left ungraded.
 
 Nationally in the first month: **88.4%**, against the 95% aim. One outage in the
 whole corpus passed the 24-hour compensation mark.
@@ -283,6 +283,30 @@ the five-fault gate and the quietest, Longford, had 12 faults, 2.4x it. The
 gates that do fire are the two partial months at either end of collection, so
 the note is one sentence - July's - and stays that way. If a genuinely quiet
 month ever appears, collapse then, with the months named once.
+
+#### The five-fault gate counts judged faults (2027-01-01)
+
+**Decision (Barry, 2027-01-01, issue #103).** The gate now counts the faults the
+letter is worked out from: those that started in the month and are no longer out.
+Before, it counted every fault overlapping the month, so a letter could rest on
+fewer than five.
+
+Measured on the data to 30 December 2026: none of the 129 graded county-months
+loses its letter. Replaying each day from 5 August, 14 of 2,973 daily letters
+would have been withheld (Leitrim 7, Laois 4, and one each for Tipperary, Louth
+and Clare). Each rested on three or four judged faults. One was an F.
+
+The replay reads each fault's finished record, so the days are approximate.
+
+The third gate (`within is None`) is now part of this one: a county with nothing
+judged has fewer than five judged. So its sentence is gone, and one wording
+covers both: "Too few restored faults from September 2026 to grade fairly". It
+says "restored" because the Faults column beside it still counts every fault
+overlapping the month, and "too few faults" next to a 6 is the contradiction the
+third sentence was written to end.
+
+Turned down: leaving the gate as it was, and keeping three sentences. Two of them
+would describe the same count.
 
 ### Why not Customer Minutes Lost
 

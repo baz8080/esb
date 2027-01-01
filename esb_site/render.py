@@ -585,11 +585,11 @@ def _daygate(months, until):
     }
 
 
-def ungraded_reason(ym, faults, until):
+def ungraded_reason(ym, until):
     """Why a county-month carries no letter. Call only for an ungraded one.
 
-    Three gates withhold it and naming the wrong one sends a reader after
-    outages that are not the reason. Mirrored in site.html (ungradedReason).
+    Naming the wrong reason sends a reader after outages that have nothing to do
+    with it. Mirrored in site.html (ungradedReason).
     """
     if not model.month_watched(ym, until):
         return f"There is no data yet for {month_label(ym)}"
@@ -599,12 +599,9 @@ def ungraded_reason(ym, faults, until):
         if when >= model.month_end(ym):
             return f"Only part of {month_label(ym)} was watched, so it is not graded"
         return f"{month_label(ym)} is too new to grade. Grades appear from {model.local(when):%-d %B}"
-    if faults < model.MIN_GRADED_FAULTS:
-        return f"Too few faults in {month_label(ym)} to grade fairly"
-    # Past both gates, nothing was judged: every fault that started in the month
-    # is still out at the horizon, or every one counted began before it. Blaming
-    # the count here would contradict the Faults column beside it.
-    return f"No fault that started in {month_label(ym)} has been restored yet, so there is nothing to grade"
+    # "restored", because the Faults column beside it also counts faults still
+    # out and ones that began in an earlier month
+    return f"Too few restored faults from {month_label(ym)} to grade fairly"
 
 
 def _grade_chip(grade, month=None, reason=None):
@@ -619,7 +616,7 @@ def _grade_chip(grade, month=None, reason=None):
     title = (
         f"Grade {grade}{when}: {GRADES[grade]}"
         if grade
-        # bare, never the faults wording: guessing at a gate is what went wrong
+        # bare, because guessing at the reason once blamed the wrong one
         else reason or f"Not graded{when or ' this month'}"
     )
     return f'<span class="gradechip g-{grade or "none"}" title="{html.escape(title)}">{grade or "–"}</span>'
@@ -666,21 +663,16 @@ def _reason_for(month_stats, ym, until):
     """The ungraded sentence for a payload row, or None where it has a letter."""
     if month_stats.grade:
         return None
-    return ungraded_reason(ym, month_stats.faults, until)
+    return ungraded_reason(ym, until)
 
 
 def _ungraded_note(county, data, months, until):
     """The dashes the sentence under the county's name does not reach.
 
-    Every month is a row here, and beside an ungraded one sits a Faults count,
-    which is the number two of the three gates are not about. The newest month
-    is left out because the chip at the top of the page has already said it.
+    The newest month is left out because the chip at the top of the page has
+    already said it.
     """
-    said = [
-        ungraded_reason(ym, data["stats"][county][ym].faults, until)
-        for ym in reversed(months[:-1])
-        if data["stats"][county][ym].grade is None
-    ]
+    said = [ungraded_reason(ym, until) for ym in reversed(months[:-1]) if data["stats"][county][ym].grade is None]
     return f'<p class="note">{html.escape(". ".join(said))}.</p>' if said else ""
 
 
@@ -701,7 +693,7 @@ def _county_months_html(county, data, months, until):
         if not model.month_watched(ym, until):
             rows.append(
                 f'<tr><th scope="row">{month_label(ym)}<span class="part">{watched}</span></th>'
-                f"<td>{_grade_chip(None, reason=ungraded_reason(ym, 0, until))}</td>" + "<td>–</td>" * 7 + "</tr>"
+                f"<td>{_grade_chip(None, reason=ungraded_reason(ym, until))}</td>" + "<td>–</td>" * 7 + "</tr>"
             )
             continue
         rows.append(

@@ -1654,7 +1654,7 @@ class TestDublinDisplay(SiteModelCase):
         data = render.build([], model.SmallAreaIndex.load(), until, until)[0]
         self.assertEqual((data["observed_month"], data["nodata"]), ("2026-09", ["2026-10"]))
         self.assertEqual(render._month_watched("2026-10", until), "no data yet")
-        self.assertEqual(render.ungraded_reason("2026-10", 0, until), "There is no data yet for October 2026")
+        self.assertEqual(render.ungraded_reason("2026-10", until), "There is no data yet for October 2026")
 
     def test_the_horizon_is_shown_and_filed_in_dublin(self):
         until = datetime(2026, 8, 31, 23, 30, tzinfo=UTC)
