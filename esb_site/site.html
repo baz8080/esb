@@ -291,10 +291,10 @@ function bar(cells, ym) { return dayCells(cells, ym, describeCell, PARTIAL); }
 // The reasons that apply to every county. "" once the month has five days.
 function dayGateReason(ym) {
   if (noDataYet(ym)) return "There is no data yet for " + monthLabelLong(ym);
-  var from = D.daygate && D.daygate[ym];
-  if (from === undefined) return "";
-  if (!from) return "Only part of " + monthLabelLong(ym) + " was watched, so it is not graded";
-  return monthLabelLong(ym) + " is too new to grade. Grades appear from " + from;
+  var gradeableFrom = D.daygate && D.daygate[ym];
+  if (gradeableFrom === undefined) return "";
+  if (!gradeableFrom) return "Only part of " + monthLabelLong(ym) + " was watched, so it is not graded";
+  return monthLabelLong(ym) + " is too new to grade. Grades appear from " + gradeableFrom;
 }
 
 // Mirrors render.py (ungraded_reason); the two wordings have to agree.
@@ -304,7 +304,7 @@ function ungradedReason(ym) {
 
 // After the first five days the reason is each county's own, so the line above
 // the list counts the counties. A chip's title doesn't show on a phone.
-function ungradedNote(rows, ym) {
+function ungradedCountiesNote(rows, ym) {
   if (dayGateReason(ym)) return "";
   var ungradedCount = rows.filter(function (row) { return !row.stats || !row.stats.grade; }).length;
   if (!ungradedCount) return "";
@@ -361,7 +361,7 @@ function renderOverview() {
   // listed month, and one the data has reached
   var partial = curMonth === D.months[D.months.length - 1] && !noDataYet(curMonth) &&
     D.observed_month === curMonth;
-  var ungradedText = ungradedNote(rows, curMonth);
+  var ungradedText = ungradedCountiesNote(rows, curMonth);
   document.getElementById("natline").innerHTML =
     "<strong>" + monthLabelLong(curMonth) + (partial ? " so far" : "") + ":</strong> " +
     (isAwaitingData ? "no data yet" :

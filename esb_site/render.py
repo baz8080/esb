@@ -231,20 +231,20 @@ def _national_stats(months, until, outages):
     national = {}
     for ym in months:
         lo, hi = model.observed_window(ym, until)
-        live = [outage for outage in outages if outage.start and outage.end and model.overlaps(outage, lo, hi)]
-        faults = [outage for outage in live if not outage.planned]
+        month_outages = [outage for outage in outages if outage.start and outage.end and model.overlaps(outage, lo, hi)]
+        faults = [outage for outage in month_outages if not outage.planned]
         judged = model.judged_faults(faults, lo, hi)
         within = model.charter_share(judged)
         est_kept, estimates = model.estimate_share(judged)
         national[ym] = NationalMonth(
-            round(model.national_minutes_lost(outages, until, ym, annualised=False), 1),
-            model.event_count(faults),
-            model.event_count(live) - model.event_count(faults),
-            sum(outage.customers for outage in faults),
-            round(sum(outage.customer_minutes_lost(lo, hi) for outage in faults) / 60.0, 1),
-            None if within is None else round(within, 1),
-            None if est_kept is None else round(est_kept, 1),
-            estimates,
+            minutes_lost=round(model.national_minutes_lost(outages, until, ym, annualised=False), 1),
+            faults=model.event_count(faults),
+            planned=model.event_count(month_outages) - model.event_count(faults),
+            customers_hit=sum(outage.customers for outage in faults),
+            customer_hours=round(sum(outage.customer_minutes_lost(lo, hi) for outage in faults) / 60.0, 1),
+            within=None if within is None else round(within, 1),
+            est_kept=None if est_kept is None else round(est_kept, 1),
+            estimates=estimates,
         )
     return national
 
@@ -579,9 +579,9 @@ def _daygate(months, until):
     """
     gates = ((ym, model.days_gate(ym, until)) for ym in months if model.month_watched(ym, until))
     return {
-        ym: "" if when >= model.month_end(ym) else f"{model.local(when):%-d %B}"
-        for ym, when in gates
-        if when is not None
+        ym: "" if gradeable_from >= model.month_end(ym) else f"{model.local(gradeable_from):%-d %B}"
+        for ym, gradeable_from in gates
+        if gradeable_from is not None
     }
 
 
@@ -592,12 +592,12 @@ def ungraded_reason(ym, until):
     """
     if not model.month_watched(ym, until):
         return f"There is no data yet for {month_label(ym)}"
-    when = model.days_gate(ym, until)
-    if when is not None:
+    gradeable_from = model.days_gate(ym, until)
+    if gradeable_from is not None:
         # past the month's end: it can never reach five days, so promise no date
-        if when >= model.month_end(ym):
+        if gradeable_from >= model.month_end(ym):
             return f"Only part of {month_label(ym)} was watched, so it is not graded"
-        return f"{month_label(ym)} is too new to grade. Grades appear from {model.local(when):%-d %B}"
+        return f"{month_label(ym)} is too new to grade. Grades appear from {model.local(gradeable_from):%-d %B}"
     # "restored", because the Faults column beside it also counts faults still
     # out and ones that began in an earlier month
     return f"Too few faults from {month_label(ym)} have been restored to grade fairly"
@@ -658,21 +658,22 @@ def _month_watched(ym, until):
     return " ".join(bits)
 
 
-def _reason_for(month_stats, ym, until):
+def _reason_if_ungraded(month_stats, ym, until):
     """The ungraded sentence for a payload row, or None where it has a letter."""
     if month_stats.grade:
         return None
     return ungraded_reason(ym, until)
 
 
-def _ungraded_note(county, data, months, until):
+def _older_months_note(county, data, months, until):
     """The dashes the sentence under the county's name does not reach.
 
     The newest month is left out because the chip at the top of the page has
     already said it.
     """
-    said = [ungraded_reason(ym, until) for ym in reversed(months[:-1]) if data["stats"][county][ym].grade is None]
-    return f'<p class="note">{html.escape(". ".join(said))}.</p>' if said else ""
+    older_months = reversed(months[:-1])
+    reasons = [ungraded_reason(ym, until) for ym in older_months if data["stats"][county][ym].grade is None]
+    return f'<p class="note">{html.escape(". ".join(reasons))}.</p>' if reasons else ""
 
 
 def _percent(share):
@@ -699,7 +700,7 @@ def _county_months_html(county, data, months, until):
             f'<tr><th scope="row">{month_label(ym)}'
             + (f'<span class="part">{watched}</span>' if watched else "")
             + "</th>"
-            f"<td>{_grade_chip(month_stats.grade, reason=_reason_for(month_stats, ym, until))}</td>"
+            f"<td>{_grade_chip(month_stats.grade, reason=_reason_if_ungraded(month_stats, ym, until))}</td>"
             f"<td>{_percent(month_stats.within)}</td>"
             f"<td>{_percent(month_stats.est_kept)}</td>"
             f"<td>{month_stats.faults:,}</td><td>{month_stats.over_compensation:,}</td>"
@@ -726,7 +727,7 @@ def _county_months_html(county, data, months, until):
         '<th scope="col" title="Customer Minutes Lost: minutes off supply for '
         'the average customer that month, faults only">Minutes lost</th>'
         f"</tr></thead><tbody>{''.join(rows)}</tbody></table></div>"
-        f"{_ungraded_note(county, data, months, until)}</div>"
+        f"{_older_months_note(county, data, months, until)}</div>"
     )
 
 
@@ -740,7 +741,7 @@ def county_page(county, data, by_month, months, until, all_counties, areas=(), s
     """
     newest = data["stats"][county][months[-1]]
     grade = newest.grade
-    reason = _reason_for(newest, months[-1], until)
+    reason = _reason_if_ungraded(newest, months[-1], until)
     cases = _county_cases(by_month, months)
     faults = sum(1 for record in cases if not record.planned)
     planned = len(cases) - faults

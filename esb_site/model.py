@@ -992,7 +992,7 @@ def _spread_over_days(outage, lo, hi, per_day_fault, per_day_planned):
             cur = share_end
 
 
-def _day_cells(ym, now, until, customers, per_day_fault, per_day_planned):
+def _day_cells(ym, now, until, county_customers, per_day_fault, per_day_planned):
     year, month = int(ym[:4]), int(ym[5:7])
     cells = []
     # Never from the bounds: a Dublin March is 23 hours short and October 25 long.
@@ -1008,11 +1008,11 @@ def _day_cells(ym, now, until, customers, per_day_fault, per_day_planned):
             # colouring it would publish an all-clear nobody checked.
             cells.append(DAY_NO_DATA)
         else:
-            cells.append(day_bucket(per_day_fault.get(day, 0.0) / customers, day in per_day_planned))
+            cells.append(day_bucket(per_day_fault.get(day, 0.0) / county_customers, day in per_day_planned))
     return cells
 
 
-def county_month(outages, county, customers, ym, now, until):
+def county_month(outages, county, county_customers, ym, now, until):
     """Statistics for one county in one month.
 
     `outages` is the county's full list; filtering here rather than at the call
@@ -1049,9 +1049,9 @@ def county_month(outages, county, customers, ym, now, until):
 
         _spread_over_days(outage, lo, hi, per_day_fault, per_day_planned)
 
-    minutes_lost = fault_customer_minutes_lost / customers
+    minutes_lost = fault_customer_minutes_lost / county_customers
     annualised = minutes_lost * MINUTES_PER_YEAR / observed_minutes
-    cells = _day_cells(ym, now, until, customers, per_day_fault, per_day_planned)
+    cells = _day_cells(ym, now, until, county_customers, per_day_fault, per_day_planned)
 
     judged = judged_faults(county_faults, lo, hi)
     within = charter_share(judged)
