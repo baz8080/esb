@@ -26,10 +26,10 @@ Python, and a field list plus `named()` in `site.html`; a test keeps the two in 
 
 ## Code copied between repos
 
-Some files here are close copies of files in another repo. If you fix a bug in one, check the other.
+Some files here share code with files in another repo. If you fix a bug in one, check the other.
 
-- `client.py`, `alert.py` and `__main__.py` in `esb_outages/`: copies are in `lift_status/` in lifts
-- `esb_site/__main__.py`: a copy is in `lift_site/` in lifts
+- `client.py`, `alert.py` and `__main__.py` in `esb_outages/`: see `lift_status/` in lifts
+- `esb_site/__main__.py`: see `lift_site/` in lifts
 - `scripts/install-native.sh` and `tests/test_site_css.py`: in lifts
 - `scripts/check-site.sh`: in lifts and rail-delays
 - `tests/test_ui_globals.py`: in lifts and uisce
