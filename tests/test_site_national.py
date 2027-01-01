@@ -125,7 +125,7 @@ class NationalCase(unittest.TestCase):
         """ESB names a restore time on nearly every fault and keeps most of
         them. A share far outside this band means the estimate or the restore
         time is being read wrongly, not that ESB changed overnight."""
-        judged = [o for o in self.faults if o.start >= self.lo and not o.ongoing]
+        judged = model.judged_faults(self.faults, self.lo, self.hi)
         share, estimates = model.estimate_share(judged)
         restored = sum(1 for o in judged if o.end_src == "restored")
         self.assertGreater(estimates / restored, 0.9, "most restored faults carry an estimate")

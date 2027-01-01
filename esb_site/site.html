@@ -312,9 +312,9 @@ function ungradedCountiesNote(rows, ym) {
     " not graded in " + monthLabelLong(ym) + ": too few faults have been restored to grade fairly.";
 }
 
-function gradeChip(grade) {
+function gradeChip(grade, ym) {
   return '<span class="gradechip g-' + (grade || "none") + '" title="' +
-    esc(grade ? "Grade " + grade + ": " + GRADES[grade] : ungradedReason(curMonth)) + '">' +
+    esc(grade ? "Grade " + grade + ": " + GRADES[grade] : ungradedReason(ym)) + '">' +
     (grade || "–") + "</span>";
 }
 
@@ -343,7 +343,7 @@ function renderOverview() {
   document.getElementById("list").innerHTML = rows.map(function (row) {
     var monthStats = row.stats, grade = monthStats ? monthStats.grade : null;
     return '<div class="place"><div class="row" data-county="' + esc(row.name) + '">' +
-      '<div class="cname">' + gradeChip(grade) +
+      '<div class="cname">' + gradeChip(grade, curMonth) +
         '<a href="c/' + slug(row.name) + '.html" onclick="event.preventDefault()">' + esc(row.name) + "</a></div>" +
       '<div class="bar">' + bar(monthStats ? monthStats.cells : "", curMonth) + "</div>" +
       '<div class="stats"><div class="counts">' +
@@ -413,7 +413,7 @@ function renderCounty() {
 
   var head =
     '<a class="back" href="#" onclick="event.preventDefault();go(null)">← All counties</a>' +
-    '<div class="chead">' + gradeChip(monthStats ? monthStats.grade : null) + "<h2>" + esc(county) + "</h2>" +
+    '<div class="chead">' + gradeChip(monthStats ? monthStats.grade : null, curMonth) + "<h2>" + esc(county) + "</h2>" +
       '<span class="pop">About ' + num(D.customers[county]) +
       " homes and businesses · estimated from Census 2022</span></div>" +
     // Named for what is on the other side rather than for being a permalink:
