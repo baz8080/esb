@@ -992,6 +992,15 @@ def _spread_over_days(outage, lo, hi, per_day_fault, per_day_planned):
             cur = share_end
 
 
+def _day_tallies(month_outages, lo, hi):
+    """({day: fault customer-minutes}, {days with planned works})"""
+    per_day_fault = defaultdict(float)
+    per_day_planned = set()
+    for outage in month_outages:
+        _spread_over_days(outage, lo, hi, per_day_fault, per_day_planned)
+    return per_day_fault, per_day_planned
+
+
 def _day_cells(ym, now, until, county_customers, per_day_fault, per_day_planned):
     year, month = int(ym[:4]), int(ym[5:7])
     cells = []
@@ -1012,45 +1021,35 @@ def _day_cells(ym, now, until, county_customers, per_day_fault, per_day_planned)
     return cells
 
 
+def _count_past_compensation(faults, lo, hi):
+    """How many faults ran past the charter's 24 hours, each in the month it started.
+
+    One still out counts too: it can only get longer.
+    """
+    return sum(1 for outage in faults if lo <= outage.start < hi and outage.minutes / 60.0 > CHARTER_COMPENSATION_HOURS)
+
+
 def county_month(outages, county, county_customers, ym, now, until):
     """Statistics for one county in one month.
 
-    `outages` is the county's full list; filtering here rather than at the call
-    site keeps the arithmetic and the selection in one place. `now` decides only
-    what is still in the future; everything measured ends at `until`.
+    `outages` may hold other counties and other months. `now` decides only what
+    is still in the future; everything measured ends at `until`.
     """
     lo, hi = observed_window(ym, until)
     observed_minutes = max((hi - lo).total_seconds() / 60.0, 1.0)
     observed_days = observed_minutes / 1440.0
 
-    fault_customer_minutes_lost = 0.0
-    planned = 0
-    customers_hit = 0
-    over_compensation = 0
-    county_faults = []
-    per_day_fault = defaultdict(float)
-    per_day_planned = set()
+    month_outages = [
+        outage
+        for outage in outages
+        if outage.county == county and outage.start and outage.end and overlaps(outage, lo, hi)
+    ]
+    county_faults = [outage for outage in month_outages if not outage.planned]
 
-    for outage in outages:
-        if outage.county != county or not outage.start or not outage.end:
-            continue
-        if not overlaps(outage, lo, hi):
-            continue
-        if outage.planned:
-            planned += 1
-        else:
-            county_faults.append(outage)
-            fault_customer_minutes_lost += outage.customer_minutes_lost(lo, hi)
-            customers_hit += outage.customers
-            # Counted in the month it started. One still out past 24 hours
-            # counts too: it can only get longer.
-            if lo <= outage.start < hi and outage.minutes / 60.0 > CHARTER_COMPENSATION_HOURS:
-                over_compensation += 1
-
-        _spread_over_days(outage, lo, hi, per_day_fault, per_day_planned)
-
+    fault_customer_minutes_lost = sum(outage.customer_minutes_lost(lo, hi) for outage in county_faults)
     minutes_lost = fault_customer_minutes_lost / county_customers
     annualised = minutes_lost * MINUTES_PER_YEAR / observed_minutes
+    per_day_fault, per_day_planned = _day_tallies(month_outages, lo, hi)
     cells = _day_cells(ym, now, until, county_customers, per_day_fault, per_day_planned)
 
     judged = judged_faults(county_faults, lo, hi)
@@ -1066,9 +1065,9 @@ def county_month(outages, county, county_customers, ym, now, until):
         "minutes_lost_month": minutes_lost,
         "grade": grade(within) if gradeable else None,
         "faults": len(county_faults),
-        "planned": planned,
-        "customers_hit": customers_hit,
-        "over_compensation": over_compensation,
+        "planned": len(month_outages) - len(county_faults),
+        "customers_hit": sum(outage.customers for outage in county_faults),
+        "over_compensation": _count_past_compensation(county_faults, lo, hi),
         "est_kept": est_kept,
         "estimates": estimates,
         "observed_days": observed_days,
