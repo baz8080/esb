@@ -74,13 +74,11 @@
     Charter</a> the CRU approves: <q>our aim is to restore supply within less
     than 4 hours in 95% of cases</q>. The same guarantee pays compensation after
     <b>24 hours</b> without power; outages past that mark are counted separately
-    on each county page. A month with fewer than five faults is left ungraded,
-    because one long outage in a quiet county would swing the letter two bands.
-    So is a month less than five days old: there is barely a month there to
-    judge, which is why grades appear a few days into each one. So is one in
-    which no fault both started and was restored, because there is nothing to
-    score. Where a county carries no letter, its own page says which of the
-    three it is. Planned works are excluded just as the CRU's incentive
+    on each county page. A county gets a letter for a month once
+    five of the faults that started in it are over. With fewer, one long outage
+    in a quiet county could swing the letter two bands. There's no letter in a
+    month's first five days either, because there's too little to judge. If a
+    county has no letter, its own page says why. Planned works are excluded just as the CRU's incentive
     excludes them: they are
     announced in advance and never report a restore time. <b>Restored by
     ESB's first estimate</b> is the share of faults back no later than five
@@ -159,9 +157,7 @@ var GRADES = {
   E: "60% or more restored within 4 hours",
   F: "fewer than 60% restored within 4 hours"
 };
-// Mirror model.MIN_GRADED_FAULTS and model.ESTIMATE_GRACE in minutes, asserted
-// by the same test that guards GRADES.
-var MIN_FAULTS = 5;
+// Mirrors model.ESTIMATE_GRACE in minutes, asserted by the same test that guards GRADES.
 var EST_GRACE_MIN = 5;
 
 // The fields of render.MonthRow, NationalMonth, Case, CaseUpdate and model.Chain,
@@ -292,9 +288,7 @@ function describeCell(ch, date) {
 }
 function bar(cells, ym) { return dayCells(cells, ym, describeCell, PARTIAL); }
 
-// The national half alone, for the notice above the county list, which has 26
-// counties' fault counts and so can use none of them. "" once the month has
-// five days.
+// The reasons that apply to every county. "" once the month has five days.
 function dayGateReason(ym) {
   if (noDataYet(ym)) return "There is no data yet for " + monthLabelLong(ym);
   var from = D.daygate && D.daygate[ym];
@@ -304,37 +298,23 @@ function dayGateReason(ym) {
 }
 
 // Mirrors render.py (ungraded_reason); the two wordings have to agree.
-function ungradedReason(ym, faults) {
-  return dayGateReason(ym) || (faults < MIN_FAULTS
-    ? "Too few faults in " + monthLabelLong(ym) + " to grade fairly"
-    : "No fault that started in " + monthLabelLong(ym) +
-      " has been restored yet, so there is nothing to grade");
+function ungradedReason(ym) {
+  return dayGateReason(ym) || "Too few faults from " + monthLabelLong(ym) + " have been restored to grade fairly";
 }
 
-// Past the day gate the two remaining gates are each county's own, so the
-// notice above the list counts them rather than naming 26 counties. In
-// September 2026 eight rows carried a dash whose only explanation was a title
-// a phone cannot open.
+// After the first five days the reason is each county's own, so the line above
+// the list counts the counties. A chip's title doesn't show on a phone.
 function ungradedNote(rows, ym) {
   if (dayGateReason(ym)) return "";
-  var fewFaultsCount = 0, noneRestoredCount = 0;
-  rows.forEach(function (row) {
-    if (row.stats && row.stats.grade) return;
-    if (!row.stats || row.stats.faults < MIN_FAULTS) fewFaultsCount++; else noneRestoredCount++;
-  });
-  var ungradedCount = fewFaultsCount + noneRestoredCount;
+  var ungradedCount = rows.filter(function (row) { return !row.stats || !row.stats.grade; }).length;
   if (!ungradedCount) return "";
-  var lead = (ungradedCount === 1 ? "One county is" : ungradedCount + " counties are") +
-    " not graded in " + monthLabelLong(ym) + ": ";
-  if (!noneRestoredCount) return lead + "too few faults to grade fairly.";
-  if (!fewFaultsCount) return lead + "no fault that started in it has been restored yet.";
-  return lead + fewFaultsCount + " with too few faults, and " + noneRestoredCount +
-    " where no fault that started in it has been restored yet.";
+  return (ungradedCount === 1 ? "One county is" : ungradedCount + " counties are") +
+    " not graded in " + monthLabelLong(ym) + ": too few faults have been restored to grade fairly.";
 }
 
-function gradeChip(grade, faults) {
+function gradeChip(grade) {
   return '<span class="gradechip g-' + (grade || "none") + '" title="' +
-    esc(grade ? "Grade " + grade + ": " + GRADES[grade] : ungradedReason(curMonth, faults)) + '">' +
+    esc(grade ? "Grade " + grade + ": " + GRADES[grade] : ungradedReason(curMonth)) + '">' +
     (grade || "–") + "</span>";
 }
 
@@ -363,7 +343,7 @@ function renderOverview() {
   document.getElementById("list").innerHTML = rows.map(function (row) {
     var monthStats = row.stats, grade = monthStats ? monthStats.grade : null;
     return '<div class="place"><div class="row" data-county="' + esc(row.name) + '">' +
-      '<div class="cname">' + gradeChip(grade, monthStats ? monthStats.faults : 0) +
+      '<div class="cname">' + gradeChip(grade) +
         '<a href="c/' + slug(row.name) + '.html" onclick="event.preventDefault()">' + esc(row.name) + "</a></div>" +
       '<div class="bar">' + bar(monthStats ? monthStats.cells : "", curMonth) + "</div>" +
       '<div class="stats"><div class="counts">' +
@@ -433,7 +413,7 @@ function renderCounty() {
 
   var head =
     '<a class="back" href="#" onclick="event.preventDefault();go(null)">← All counties</a>' +
-    '<div class="chead">' + gradeChip(monthStats ? monthStats.grade : null, monthStats ? monthStats.faults : 0) + "<h2>" + esc(county) + "</h2>" +
+    '<div class="chead">' + gradeChip(monthStats ? monthStats.grade : null) + "<h2>" + esc(county) + "</h2>" +
       '<span class="pop">About ' + num(D.customers[county]) +
       " homes and businesses · estimated from Census 2022</span></div>" +
     // Named for what is on the other side rather than for being a permalink:
@@ -442,10 +422,10 @@ function renderCounty() {
     // a screen reader lists links stripped of their context.
     '<div class="sub"><a href="c/' + slug(county) + '.html">Every month for County ' +
       esc(county) + " on one page</a></div>" +
-    // One county in view, so it says which of the three gates shut, not only
-    // the national one. A title is no help on the screen most of these open on.
+    // One county in view, so it says why, not only the reason that applies
+    // to every county. A title is no help on the screen most of these open on.
     (monthStats && monthStats.grade ? "" :
-      '<div class="ungraded">' + esc(ungradedReason(curMonth, monthStats ? monthStats.faults : 0)) + ".</div>") +
+      '<div class="ungraded">' + esc(ungradedReason(curMonth)) + ".</div>") +
     '<div class="controls"><div class="months">' + monthTabs(D.months, curMonth, "setMonth") + "</div></div>";
 
   var summary = '<div class="card">' +

@@ -93,7 +93,7 @@ class UngradedNoticeCase(unittest.TestCase):
             '<div class="ungraded">September 2026 is too new to grade',
             _day_gated_county_page(),
         )
-        self.assertIn('<div class="ungraded">Too few faults in August 2026', _county_page())
+        self.assertIn('<div class="ungraded">Too few faults from August 2026', _county_page())
 
     def test_it_does_not_break_the_shared_sub_line_adjacency(self):
         """It sits after the customer count, so `.chead + .sub` still matches."""

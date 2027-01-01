@@ -99,8 +99,8 @@ STORM_FAULTS = 140
 
 GRADE_BANDS = (("A", 95.0), ("B", 90.0), ("C", 80.0), ("D", 70.0), ("E", 60.0))
 
-# A month needs this many observed days, and this many faults, before its grade
-# means anything: a county with three outages can swing two bands on one of them.
+# A month needs this many observed days, and this many judged faults, before its
+# grade means anything: a county with three outages can swing two bands on one of them.
 MIN_GRADED_DAYS = 5
 MIN_GRADED_FAULTS = 5
 
@@ -1053,20 +1053,19 @@ def county_month(outages, county, customers, ym, now, until):
     annualised = minutes_lost * MINUTES_PER_YEAR / observed_minutes
     cells = _day_cells(ym, now, until, customers, per_day_fault, per_day_planned)
 
-    faults = len(county_faults)
     judged = judged_faults(county_faults, lo, hi)
     within = charter_share(judged)
     est_kept, estimates = estimate_share(judged)
     # Through `days_gate` so the letter and the sentence explaining its
     # absence cannot disagree.
-    gradeable = within is not None and days_gate(ym, until) is None and faults >= MIN_GRADED_FAULTS
+    gradeable = days_gate(ym, until) is None and len(judged) >= MIN_GRADED_FAULTS
     return {
         "cells": "".join(str(c) for c in cells),
         "within": within,
         "minutes_lost_annualised": annualised,
         "minutes_lost_month": minutes_lost,
         "grade": grade(within) if gradeable else None,
-        "faults": faults,
+        "faults": len(county_faults),
         "planned": planned,
         "customers_hit": customers_hit,
         "over_compensation": over_compensation,
