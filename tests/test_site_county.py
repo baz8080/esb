@@ -146,12 +146,12 @@ class TestTheMonthTable(CountyPageCase):
         JS - have to agree."""
         # this fixture county is ungraded every month, which is the chip the
         # page can show; the lettered ones come off the helper
-        self.assertIn("Too few restored faults from September 2026 to grade fairly", self.page)
+        self.assertIn("Too few faults from September 2026 have been restored to grade fairly", self.page)
         self.assertIn('title="Grade A: meets ESB', render._grade_chip("A"))
         # the heading chip is one month's letter and the card that named that
         # month is gone, so the title has to name it
         self.assertIn("Grade A in August 2026:", render._grade_chip("A", "August 2026"))
-        self.assertRegex(self.page, r'<div class="chead"><span[^>]*title="Too few restored faults from \w+ 2026')
+        self.assertRegex(self.page, r'<div class="chead"><span[^>]*title="Too few faults from \w+ 2026')
         app = render.SITE_HTML.read_text()
         for grade, band in render.GRADES.items():
             self.assertIn(band, app, f"site.html has drifted from GRADES[{grade}]")
@@ -419,7 +419,7 @@ class TestAnUngradedMonthSaysWhy(CountyPageCase):
         page = self.render_county(now=datetime(2026, 9, 2, 20, 0, tzinfo=UTC))
         self.assertIn("September 2026 is too new to grade", page)
         self.assertIn("Grades appear from 6 September", page)
-        self.assertNotIn("Too few restored faults from September", page)
+        self.assertNotIn("Too few faults from September", page)
 
     def test_the_reason_is_on_the_page_not_only_in_a_hover(self):
         """`title` does not exist on a touch screen, and the dash it explains is
@@ -469,7 +469,17 @@ class TestAnUngradedMonthSaysWhy(CountyPageCase):
         self.assertIsNone(stats["grade"])
         # a bare "too few faults" would contradict the Faults column on the row
         said = render.ungraded_reason("2026-08", self.until)
-        self.assertEqual(said, "Too few restored faults from August 2026 to grade fairly")
+        self.assertEqual(said, "Too few faults from August 2026 have been restored to grade fairly")
+
+    def test_a_fault_from_the_month_before_does_not_count_towards_the_five(self):
+        self.observe(
+            detail("july", location="Elsewhere", startTime="31/07/2026 23:00", restoreTime="01/08/2026 02:00")
+            | {"outageType": "Restored", "point": {"c": "53.39858,-6.27098"}},
+            datetime(2026, 8, 1, 2, 0, tzinfo=UTC),
+        )
+        stats = self._august_with_restored(model.MIN_GRADED_FAULTS - 1, still_out_count=0)
+        self.assertEqual(stats["faults"], model.MIN_GRADED_FAULTS)
+        self.assertIsNone(stats["grade"])
 
     def test_five_restored_faults_earn_the_letter(self):
         stats = self._august_with_restored(model.MIN_GRADED_FAULTS, still_out_count=0)
@@ -481,7 +491,7 @@ class TestAnUngradedMonthSaysWhy(CountyPageCase):
         self.poll(datetime(2026, 9, 10, 0, 0, tzinfo=UTC), n_listed=1)
         page = self.render_county()
         self.assertIn(
-            '<div class="ungraded">Too few restored faults from September 2026 to grade fairly.</div>',
+            '<div class="ungraded">Too few faults from September 2026 have been restored to grade fairly.</div>',
             page,
         )
 
@@ -492,7 +502,7 @@ class TestAnUngradedMonthSaysWhy(CountyPageCase):
         self.observe(detail("1"), datetime(2026, 8, 10, 10, 0, tzinfo=UTC))
         self.poll(datetime(2026, 9, 10, 0, 0, tzinfo=UTC), n_listed=1)
         page = self.render_county()
-        self.assertIn("Too few restored faults from September 2026", text_of(page))
+        self.assertIn("Too few faults from September 2026", text_of(page))
 
     def test_the_app_carries_the_same_sentences(self):
         """Three surfaces show the same dash - this page, the app's county view
@@ -528,7 +538,7 @@ class TestAnUngradedMonthSaysWhy(CountyPageCase):
         # only the app can see every county at once, so only it counts them, and
         # that one line is the site's only wording without a twin in render.py
         self.assertIn('" not graded in "', app)
-        self.assertIn('": too few restored faults to grade fairly."', app)
+        self.assertIn('": too few faults have been restored to grade fairly."', app)
 
     def test_the_older_months_dashes_are_explained_under_the_table(self):
         """Every month is a row, so the sentence under the county's name reaches
@@ -539,9 +549,9 @@ class TestAnUngradedMonthSaysWhy(CountyPageCase):
         table = page[page.index("Month by month") :]
         note = table[table.index("</table>") :]
         self.assertIn("Only part of July 2026 was watched", note)
-        self.assertIn("Too few restored faults from August 2026", note)
+        self.assertIn("Too few faults from August 2026", note)
         # said once: the chip at the top of the page already carries September
-        self.assertNotIn("Too few restored faults from September 2026", note)
+        self.assertNotIn("Too few faults from September 2026", note)
 
 
 class TestThePageStandsAlone(CountyPageCase):

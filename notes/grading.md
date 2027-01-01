@@ -299,14 +299,15 @@ and Clare). Each rested on three or four judged faults. One was an F.
 The replay reads each fault's finished record, so the days are approximate.
 
 The third gate (`within is None`) is now part of this one: a county with nothing
-judged has fewer than five judged. So its sentence is gone, and one wording
-covers both: "Too few restored faults from September 2026 to grade fairly". It
-says "restored" because the Faults column beside it still counts every fault
-overlapping the month, and "too few faults" next to a 6 is the contradiction the
-third sentence was written to end.
+judged has fewer than five judged. The exception is five or more judged faults
+that all report zero customers, which has never happened. So its sentence is
+gone, and one wording covers both: "Too few faults from September 2026 have been
+restored to grade fairly". It says "restored" because the Faults column beside
+it still counts every fault overlapping the month, and "too few faults" next to
+a 6 is the contradiction the third sentence was written to end.
 
-Turned down: leaving the gate as it was, and keeping three sentences. Two of them
-would describe the same count.
+Turned down: leaving the gate as it was, and keeping three sentences. Two of the
+three would describe the same count.
 
 ### Why not Customer Minutes Lost
 

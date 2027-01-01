@@ -588,8 +588,7 @@ def _daygate(months, until):
 def ungraded_reason(ym, until):
     """Why a county-month carries no letter. Call only for an ungraded one.
 
-    Naming the wrong reason sends a reader after outages that have nothing to do
-    with it. Mirrored in site.html (ungradedReason).
+    Given the wrong reason, a reader goes looking at the wrong outages. Mirrored in site.html (ungradedReason).
     """
     if not model.month_watched(ym, until):
         return f"There is no data yet for {month_label(ym)}"
@@ -601,7 +600,7 @@ def ungraded_reason(ym, until):
         return f"{month_label(ym)} is too new to grade. Grades appear from {model.local(when):%-d %B}"
     # "restored", because the Faults column beside it also counts faults still
     # out and ones that began in an earlier month
-    return f"Too few restored faults from {month_label(ym)} to grade fairly"
+    return f"Too few faults from {month_label(ym)} have been restored to grade fairly"
 
 
 def _grade_chip(grade, month=None, reason=None):
@@ -616,7 +615,7 @@ def _grade_chip(grade, month=None, reason=None):
     title = (
         f"Grade {grade}{when}: {GRADES[grade]}"
         if grade
-        # bare, because guessing at the reason once blamed the wrong one
+        # no reason given, because a guess once gave the wrong one
         else reason or f"Not graded{when or ' this month'}"
     )
     return f'<span class="gradechip g-{grade or "none"}" title="{html.escape(title)}">{grade or "–"}</span>'
@@ -762,8 +761,8 @@ def county_page(county, data, by_month, months, until, all_counties, areas=(), s
         f'<div class="sub">About {data["customers"][county]:,} homes and businesses · estimated from Census 2022</div>',
     ]
     # A `title` does not open on a touch screen and a bare dash reads as a
-    # verdict. Which gate shut is not the reader's problem: all three are said
-    # in the open, and the older months' are under the table.
+    # verdict, so the reason is said in the open. The older months' are under
+    # the table.
     if reason:
         body.append(f'<div class="ungraded">{html.escape(reason)}.</div>')
     # Straight to the months: the newest month's card duplicated the table's

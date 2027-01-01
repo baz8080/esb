@@ -1058,7 +1058,7 @@ def county_month(outages, county, customers, ym, now, until):
     est_kept, estimates = estimate_share(judged)
     # Through `days_gate` so the letter and the sentence explaining its
     # absence cannot disagree.
-    gradeable = within is not None and days_gate(ym, until) is None and len(judged) >= MIN_GRADED_FAULTS
+    gradeable = days_gate(ym, until) is None and len(judged) >= MIN_GRADED_FAULTS
     return {
         "cells": "".join(str(c) for c in cells),
         "within": within,
