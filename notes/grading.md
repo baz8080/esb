@@ -250,10 +250,10 @@ whichever gate withheld it:
 - **`c/<slug>.html`**, under the county's name, for any ungraded newest month -
   `county_page` had tested `days_gate` and now tests the reason itself
 - **the app's county view**, the same sentence off `ungradedReason`
-- **under the month table**, `_ungraded_note`, for the *older* ungraded months.
+- **under the month table**, `_older_months_note`, for the *older* ungraded months.
   Every month is a row there, and July's dash had no explanation on the page at
   all. The newest month is excluded because the chip above already carries it
-- **above the county list**, `ungradedNote`, which counts rather than names:
+- **above the county list**, `ungradedCountiesNote`, which counts rather than names:
   "8 counties are not graded in September 2026: too few faults to grade fairly".
   Only the app sees all 26 at once, and 26 chips repeating one sentence is the
   thing the national line exists to avoid. It splits the count when the two
