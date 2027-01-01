@@ -577,11 +577,11 @@ def _daygate(months, until):
 
     Absent means graded on days; "" means a month that can never reach five.
     """
-    gates = ((ym, model.days_gate(ym, until)) for ym in months if model.month_watched(ym, until))
+    opening_times = ((ym, model.days_gate(ym, until)) for ym in months if model.month_watched(ym, until))
     return {
-        ym: "" if gradeable_from >= model.month_end(ym) else f"{model.local(gradeable_from):%-d %B}"
-        for ym, gradeable_from in gates
-        if gradeable_from is not None
+        ym: "" if gate_opens_at >= model.month_end(ym) else f"{model.local(gate_opens_at):%-d %B}"
+        for ym, gate_opens_at in opening_times
+        if gate_opens_at is not None
     }
 
 
@@ -592,12 +592,12 @@ def ungraded_reason(ym, until):
     """
     if not model.month_watched(ym, until):
         return f"There is no data yet for {month_label(ym)}"
-    gradeable_from = model.days_gate(ym, until)
-    if gradeable_from is not None:
+    gate_opens_at = model.days_gate(ym, until)
+    if gate_opens_at is not None:
         # past the month's end: it can never reach five days, so promise no date
-        if gradeable_from >= model.month_end(ym):
+        if gate_opens_at >= model.month_end(ym):
             return f"Only part of {month_label(ym)} was watched, so it is not graded"
-        return f"{month_label(ym)} is too new to grade. Grades appear from {model.local(gradeable_from):%-d %B}"
+        return f"{month_label(ym)} is too new to grade. Grades appear from {model.local(gate_opens_at):%-d %B}"
     # "restored", because the Faults column beside it also counts faults still
     # out and ones that began in an earlier month
     return f"Too few faults from {month_label(ym)} have been restored to grade fairly"
