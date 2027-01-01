@@ -782,8 +782,7 @@ def _was_planned(updates, row):
     # Planned -> Restored never occurs in the data; planned works simply
     # stop being listed.
     kinds = [u.kind for u in updates if u.kind and u.kind != "Restored"]
-    planned = (kinds[0] if kinds else row["outage_type"]) == "Planned"
-    return planned
+    return (kinds[0] if kinds else row["outage_type"]) == "Planned"
 
 
 def _outage_end(restore, est, start, last_seen, planned, ongoing, until):
@@ -837,8 +836,7 @@ def _customer_segments(updates, start, end, row):
     # uncut bounds kept those, inverted, and the peak in load_outages maxes
     # over them: the peak is the highest count reported while the
     # outage was live, not the highest ever attached to its id.
-    segments = [(max(s, start), min(e, end), n) for s, e, n in segments if min(e, end) > max(s, start)]
-    return segments
+    return [(max(s, start), min(e, end), n) for s, e, n in segments if min(e, end) > max(s, start)]
 
 
 def load_outages(db_path, sa_index, now):

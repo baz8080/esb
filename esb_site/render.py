@@ -279,8 +279,7 @@ def _search_index(outages):
             [n, county_pages[n]] if n in county_pages else n for n in sorted(names) if n != county or n in county_pages
         ]
 
-    search = {c: entries(c, names) for c, names in sorted(search.items())}
-    return search
+    return {c: entries(c, names) for c, names in sorted(search.items())}
 
 
 def build(outages, sa_index, now, until):
