@@ -43,10 +43,14 @@ class EsbError(Exception):
 
 
 class AuthError(EsbError):
-    """HTTP 401 - the subscription key was rejected or missing.
+    """HTTP 401 or 403 - the subscription key was rejected or missing.
 
     Never retried: a rejected key will not start working on the next attempt.
     """
+
+    def __init__(self, message: str, http_status: int = 401):
+        super().__init__(message)
+        self.http_status = http_status
 
 
 class NotFound(EsbError):
@@ -151,8 +155,8 @@ class EsbClient:
             # and the run log's error_summary.
             if len(body) > ERROR_BODY_CHARS:
                 body = body[:ERROR_BODY_CHARS] + "..."
-            if exc.code == 401:
-                raise AuthError(f"401 rejected key {self.masked_key}: {body}") from exc
+            if exc.code in (401, 403):
+                raise AuthError(f"{exc.code} rejected key {self.masked_key}: {body}", exc.code) from exc
             if exc.code == 404:
                 raise NotFound(f"404 for {url}") from exc
             if exc.code == 429:

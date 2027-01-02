@@ -138,11 +138,12 @@ class TestFailurePaths(PollTestCase):
 
     def test_a_run_that_failed_at_the_list_is_in_the_raw_log_with_its_status(self):
         self.poll(FakeClient(list_error=AuthError("401 rejected")))
+        self.poll(FakeClient(list_error=AuthError("403 rejected", 403)))
         self.poll(FakeClient(list_error=TransientError("connection refused")))
         with self.store() as store:
             starts = [record for record in store.iter_raw("runs") if record.get("event") != "end"]
         logged = [(start["list_status"], start["status"], start["list_body"]) for start in starts]
-        self.assertEqual(logged, [(401, "auth_error", None), (0, "unreachable", None)])
+        self.assertEqual(logged, [(401, "auth_error", None), (403, "auth_error", None), (0, "unreachable", None)])
 
     def test_schema_drift_exits_four(self):
         body = dict(detail("fault"))
@@ -156,6 +157,19 @@ class TestFailurePaths(PollTestCase):
         self.poll(FakeClient(list_body=make_list(detail("fault")), details={body["outageId"]: body}))
         self.assertIn("API SCHEMA CHANGED", self.err)
         self.assertIn("brandNewField", self.err)
+
+    def test_a_drifted_list_alerts_with_what_is_wrong_with_each_field(self):
+        item = make_list(detail("fault"))["outageMessage"][0]
+        item["brandNew"] = 2
+        del item["p"], item["t"]
+        self.poll(FakeClient(list_body={"outageMessage": [item]}))
+        self.assertIn("- unexpected list field(s): brandNew\n", self.err)
+        self.assertIn("- missing list field(s): p, t\n", self.err)
+
+    def test_a_field_changed_on_every_outage_is_reported_once(self):
+        bodies = [dict(detail("fault"), outageId=str(4000000 + i), brandNewField=i) for i in range(3)]
+        self.poll(FakeClient(list_body=make_list(*bodies), details={body["outageId"]: body for body in bodies}))
+        self.assertEqual(self.err.count("- unexpected field(s): brandNewField\n"), 1)
 
     def test_drifted_response_is_still_written_to_the_raw_log(self):
         # Exiting non-zero must not mean discarding data.
@@ -230,6 +244,15 @@ class TestFailurePaths(PollTestCase):
         self.assertEqual(self.poll(client), alert.EXIT_AUTH)
         self.assertEqual(client.detail_calls[-1], dying)
         self.assertEqual(len(client.detail_calls), 2)
+
+    def test_a_403_on_one_outage_does_not_stop_the_others(self):
+        client = self.synthetic_outages(3)
+        refused = "9000000"
+        client.detail_errors = {refused: AuthError("403 rejected", 403)}
+        self.assertEqual(self.poll(client), alert.EXIT_OK)
+        self.assertEqual(len(client.detail_calls), 3)
+        with self.store() as store:
+            self.assertEqual(store.stats()["detailed"], 2)
 
 
 class TestUnwritableDataDir(PollTestCase):
