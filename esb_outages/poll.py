@@ -239,7 +239,7 @@ def _run_status(partial, drift, unstarted_fetches, empty_alarm):
 def _record_failed_list(store: Store, client: EsbClient, run_id: str, started_at: str, error: Exception) -> int:
     """Record a run whose list fetch failed, send the alert and return the exit code."""
     if isinstance(error, AuthError):
-        list_status, status, code = 401, "auth_error", alert.EXIT_AUTH
+        list_status, status, code = error.http_status, "auth_error", alert.EXIT_AUTH
         message = alert.auth_banner(client.masked_key, str(error))
     else:
         list_status, status, code = 0, "unreachable", alert.EXIT_UNREACHABLE
@@ -323,7 +323,7 @@ def _fetch_details(
             continue
 
         store.write_observation_raw(run_id, observed_at, outage_id, 200, body)
-        drift.extend(f"outage {outage_id}: {p}" for p in check_detail_schema(body))
+        drift.extend(check_detail_schema(body))
         if not isinstance(body, dict):
             continue
         store.apply_detail(observed_at, normalize_detail(body))
@@ -424,8 +424,7 @@ def _record_outcome(store: Store, client: EsbClient, run: _StartedRun, tally: _D
         return alert.fail(alert.partial_banner(failed, attempted, errors), code)
     if code == alert.EXIT_SCHEMA_DRIFT:
         # Deduplicated: one changed field would otherwise report once per outage.
-        unique = sorted({d.split(": ", 1)[-1] for d in drift})
-        return alert.fail(alert.schema_banner(unique), code)
+        return alert.fail(alert.schema_banner(sorted(set(drift))), code)
     if code == alert.EXIT_EMPTY_FEED:
         return alert.fail(alert.empty_feed_banner(len(earlier_empty_statuses) + 1), code)
     return code

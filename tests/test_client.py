@@ -5,7 +5,7 @@ import unittest
 import urllib.error
 from unittest import mock
 
-from esb_outages.client import MAX_RETRY_AFTER_S, ApiError, EsbClient, RateLimited, TransientError
+from esb_outages.client import MAX_RETRY_AFTER_S, ApiError, AuthError, EsbClient, RateLimited, TransientError
 
 
 class _Response:
@@ -87,6 +87,25 @@ class TestRateLimit(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(RateLimited) as caught:
                 self.get(*[_rate_limited(value)] * 3)
             self.assertIsNone(caught.exception.retry_after_s)
+
+
+class TestRejectedKey(unittest.TestCase):
+    def test_a_401_and_a_403_both_say_the_key_was_rejected(self):
+        for status in (401, 403):
+            refusal = urllib.error.HTTPError(
+                "https://api.esb.ie/outages", status, "Refused", {}, io.BytesIO(b"no access")
+            )
+            waits = []
+            client = EsbClient(retries=3, sleep=waits.append)
+            with (
+                self.subTest(status=status),
+                mock.patch("urllib.request.urlopen", side_effect=refusal),
+                self.assertRaises(AuthError) as caught,
+            ):
+                client.get_json("/outages")
+            self.assertEqual(caught.exception.http_status, status)
+            self.assertIn(f"{status} rejected key", str(caught.exception))
+            self.assertEqual(waits, [])
 
 
 class TestErrorText(unittest.TestCase):

@@ -57,7 +57,7 @@ def banner(title: str, lines: list[str]) -> str:
 
 def auth_banner(masked_key: str, detail: str = "") -> str:
     return banner(
-        "ESB POLLER FATAL: API SUBSCRIPTION KEY REJECTED (HTTP 401)",
+        "ESB POLLER FATAL: API SUBSCRIPTION KEY REJECTED",
         [
             f"The key currently in use ({masked_key}) is no longer accepted.",
             "No outage data is being collected. ESB purges outages a few hours",
