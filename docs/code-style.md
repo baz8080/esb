@@ -24,6 +24,16 @@ Python, and a field list plus `named()` in `site.html`; a test keeps the two in 
 - Escaping: `html.escape` in Python, statusui's `esc` in the page scripts
 - Test fixtures, fake servers and quiet runs: `tests/helpers.py`
 
+## Code copied between repos
+
+Some files here share code with files in another repo. If you fix a bug in one, check the other.
+
+- `client.py`, `alert.py` and `__main__.py` in `esb_outages/`: see `lift_status/` in lifts
+- `esb_site/__main__.py`: see `lift_site/` in lifts
+- `scripts/install-native.sh` and `tests/test_site_css.py`: in lifts
+- `scripts/check-site.sh`: in lifts and rail-delays
+- `tests/test_ui_globals.py`: in lifts and uisce
+
 ## The statusui pin
 
 - **Owner's rule, pull-requests "Branch, draft, ready" 1:** the Build site workflow commits a new

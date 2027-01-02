@@ -612,12 +612,11 @@ class Store:
         # where interleaved runs would otherwise replay out of order and skew
         # first_seen / last_seen.
         # On a tie the orphan goes first: its run started no later than it.
-        timeline = sorted(
+        return sorted(
             [_ReplayEvent(rec["started_at"], 1, rec, None) for rec in run_records]
             + [_ReplayEvent(at, 0, None, records) for at, records in orphans],
             key=lambda event: (event.at, event.tie),
         )
-        return timeline
 
     def _replay_run(self, rec, observations, ends, newest):
         """Apply one run's list and record its counters. The caller applies its observations."""
