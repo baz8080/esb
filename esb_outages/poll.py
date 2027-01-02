@@ -311,10 +311,10 @@ def _fetch_details(
             tally.purged += 1
             continue
         except (AuthError, TransientError, ApiError) as exc:
-            # The key died mid-run. Stop immediately rather than burning
-            # through hundreds of guaranteed-failing requests. A 403 here may be
-            # about this one outage, because the list just accepted the key.
+            # The list just accepted the key, so a 403 may be about this one outage.
             if isinstance(exc, AuthError) and exc.http_status == 401:
+                # The key died mid-run. Stop immediately rather than burning
+                # through hundreds of guaranteed-failing requests.
                 tally.auth_error = exc
                 return tally
             # Logged with status 0 so a rebuild can still account for the
