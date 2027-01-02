@@ -310,12 +310,13 @@ def _fetch_details(
             store.write_observation_raw(run_id, observed_at, outage_id, 404, None)
             tally.purged += 1
             continue
-        except AuthError as exc:
+        except (AuthError, TransientError, ApiError) as exc:
             # The key died mid-run. Stop immediately rather than burning
-            # through hundreds of guaranteed-failing requests.
-            tally.auth_error = exc
-            return tally
-        except (TransientError, ApiError) as exc:
+            # through hundreds of guaranteed-failing requests. A 403 here may be
+            # about this one outage, because the list just accepted the key.
+            if isinstance(exc, AuthError) and exc.http_status == 401:
+                tally.auth_error = exc
+                return tally
             # Logged with status 0 so a rebuild can still account for the
             # attempt rather than showing a run that quietly fetched less.
             store.write_observation_raw(run_id, observed_at, outage_id, 0, None)

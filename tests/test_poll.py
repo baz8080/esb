@@ -245,6 +245,15 @@ class TestFailurePaths(PollTestCase):
         self.assertEqual(client.detail_calls[-1], dying)
         self.assertEqual(len(client.detail_calls), 2)
 
+    def test_a_403_on_one_outage_does_not_stop_the_others(self):
+        client = self.synthetic_outages(3)
+        refused = "9000000"
+        client.detail_errors = {refused: AuthError("403 rejected", 403)}
+        self.assertEqual(self.poll(client), alert.EXIT_OK)
+        self.assertEqual(len(client.detail_calls), 3)
+        with self.store() as store:
+            self.assertEqual(store.stats()["detailed"], 2)
+
 
 class TestUnwritableDataDir(PollTestCase):
     @unittest.skipIf(os.geteuid() == 0, "root bypasses permission checks")
